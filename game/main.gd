@@ -86,6 +86,10 @@ func _ready():
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
 		exit_game()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Mouse releases can arrive at a different window after switching away.
+		dragging = false
+		rotating_suit = false
 
 func exit_game(code = 0):
 	if closing:
