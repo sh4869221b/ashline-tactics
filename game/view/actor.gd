@@ -1,5 +1,6 @@
 extends Node3D
 
+const Gear = preload("res://view/gear.gd")
 const G = preload("res://view/geometry.gd")
 const Data = preload("res://core/catalog.gd")
 const X = Vector3.RIGHT
@@ -73,19 +74,7 @@ func _operator():
 	g.lathe(Vector3.ZERO,[[0.025,0.19*b,0.151],[0.094,0.184*b,0.148]],LINING,16)
 	g.box(Vector3(0,0.06,-0.149),Vector3(0.09,0.063,0.029),G.tone(TRIM,0.33))
 	g.box(Vector3(0,0.06,-0.165),Vector3(0.049,0.032,0.009),BLACK)
-	g.box(Vector3(0,0.382,-0.198),Vector3(0.119,0.068,0.033),LINING)
-	g.box(Vector3(0,0.385,-0.217),Vector3(0.094,0.017,0.006),G.tone(tone,0.02))
-	for side in [-1,1]:
-		var x = side*b
-		g.beam(Vector3(0.187*x,0.532,-0.112),Vector3(0.128*x,0.257,-0.149),0.046,0.033,STRAP)
-		g.beam(Vector3(0.159*x,0.53,-0.108),Vector3(0.159*x,0.529,0.124),0.057,0.055,LINING)
-		g.box(Vector3(0.15*x,0.465,-0.152),Vector3(0.063,0.043,0.037),G.tone(TRIM,0.32))
-		g.box(Vector3(0.152*x,0.035,-0.096),Vector3(0.107,0.147,0.098),STRAP)
-		g.box(Vector3(0.152*x,0.08,-0.116),Vector3(0.116,0.058,0.083),paint)
-		g.box(Vector3(0.155*x,0.066,-0.163),Vector3(0.028,0.031,0.008),LINING)
-		g.box(Vector3(0.172*x,0.185,0.01),Vector3(0.03,0.072,0.137),LINING)
-		for j in 3:
-			g.box(Vector3(0.118*x,0.28+j*0.026,-0.17),Vector3(0.085,0.011,0.014),LINING)
+	Gear.harness(g,role,paint,tone,bulk)
 	# Sealed collar and fabric neck protector.
 	g.pipe(Y*0.495,Y*0.673,0.1,0.084,LINING,18)
 	g.lathe(Vector3.ZERO,[[0.524,0.157,0.131],[0.56,0.168,0.149],[0.605,0.153,0.14]],
@@ -130,34 +119,10 @@ func _pack(g):
 
 func _head():
 	var g = G.new()
-	var trim = tone.darkened(0.26)
-	# An opaque face seal, curved visor and layered rescue helmet.
-	g.lathe(Vector3.ZERO,[[0.0,0.071,0.076,-0.036],[0.033,0.107,0.114,-0.018],
-		[0.113,0.126,0.136,-0.014],[0.19,0.118,0.126],[0.235,0.081,0.092]],LINING,20)
-	g.lathe(Vector3.ZERO,[[0.068,0.118,0.143,-0.02],[0.111,0.135,0.16,-0.017],
-		[0.174,0.133,0.165,-0.013],[0.199,0.125,0.147,-0.01]],G.tone(GLASS,0.21),24)
-	g.lathe(Vector3.ZERO,[[0.162,0.151,0.162],[0.202,0.151,0.167],
-		[0.246,0.137,0.153,0.009],[0.278,0.104,0.117,0.013],
-		[0.297,0.047,0.057,0.017]],paint.lightened(0.12),20)
-	g.lathe(Vector3.ZERO,[[0.159,0.154,0.174,-0.009],[0.176,0.158,0.19,-0.014],
-		[0.19,0.151,0.175,-0.01]],STRAP,20)
-	g.lathe(Vector3.ZERO,[[0.198,0.153,0.174],[0.213,0.151,0.17]],trim,20)
-	g.box(Vector3(0,0.207,-0.179),Vector3(0.096,0.057,0.045),BLACK)
-	g.box(Vector3(0,0.209,-0.203),Vector3(0.077,0.03,0.009),G.tone("e4ede1",0.035))
-	g.box(Vector3(0,0.041,-0.131),Vector3(0.115,0.076,0.058),STRAP,Basis(X,-0.32))
-	for i in 3:
-		g.box(Vector3(0,0.033+i*0.014,-0.164),Vector3(0.086,0.006,0.009),BLACK)
-	for side in [-1,1]:
-		var p = Vector3(0.125*side,0.13,0.014)
-		g.pipe(p,p+X*0.047*side,0.072,0.062,LINING,14)
-		g.pipe(p+X*0.046*side,p+X*0.06*side,0.048,0.043,paint,14)
-		g.box(Vector3(side*0.187,0.134,0.012),Vector3(0.011,0.024,0.063),G.tone(tone,0.04))
-		g.beam(Vector3(0.11*side,0.105,0.008),Vector3(0.087*side,0.025,-0.111),0.025,0.034,STRAP)
-		g.box(Vector3(0.08*side,0.115,-0.15),Vector3(0.056,0.014,0.009),G.tone(tone,0.06),Basis(Y,-0.52*side))
-	if role == 0:
-		g.box(Vector3(0,0.165,0.16),Vector3(0.112,0.039,0.021),G.tone(tone,0.03))
+	Gear.hood(g,role,paint,tone)
 	g.spawn(helmet,mat,"Visor")
-	helmet.position = Vector3(0,0.592,-0.055)
+	helmet.position = Vector3(0,0.603,-0.038)
+	helmet.scale = Vector3.ONE*0.938
 
 func _leg(side):
 	var hip = Node3D.new()
@@ -181,34 +146,36 @@ func _leg(side):
 	g.oval(Vector3(0,-0.022,-0.061),Vector3(0.101,0.112,0.079),paint,10)
 	g.box(Vector3(0,-0.166,-0.048),Vector3(0.132,0.179,0.074),paint.darkened(0.13),Basis(X,-0.15))
 	g.pipe(ankle*0.7,ankle*0.81,0.084,0.082,STRAP)
-	g.oval(ankle+Vector3(0,-0.042,-0.049),Vector3(0.096,0.088,0.164),BOOTS)
-	g.box(ankle+Vector3(0,-0.083,-0.046),Vector3(0.176,0.056,0.302),BLACK)
-	g.box(ankle+Vector3(0,-0.04,-0.151),Vector3(0.169,0.065,0.099),LINING)
+	var foot = Node3D.new()
+	knee.add_child(foot)
+	foot.position = ankle
+	limbs[-1].append(foot)
 	g.spawn(knee,mat,"Shin")
+	g = G.new()
+	g.oval(Vector3(0,-0.035,-0.044),Vector3(0.086,0.077,0.147),BOOTS)
+	g.panel(Vector3(0,-0.087,-0.052),Vector3(0.162,0.044,0.289),BLACK,0.013,0.004)
+	g.panel(Vector3(0,-0.046,-0.15),Vector3(0.154,0.053,0.092),LINING,0.014,0.004)
+	for i in 5:
+		g.box(Vector3(0,-0.106,-0.158+i*0.054),Vector3(0.151,0.013,0.025),BOOTS)
+		g.box(Vector3(0,0.022-i*0.008,-0.042-i*0.015),Vector3(0.115,0.009,0.008),STRAP)
+	g.spawn(foot,mat,"Boot")
 
 func _arm(side):
 	var shoulder = Node3D.new()
 	torso.add_child(shoulder)
-	shoulder.position = Vector3(0.245*bulk*side,0.454,-0.018)
+	shoulder.position = Vector3(0.224*bulk*side,0.457,-0.018)
 	arms.append([shoulder,side])
 	var g = G.new()
-	var elbow = Vector3(0.069*side,-0.255,0.029)
-	var hand = Vector3(-0.072*side,-0.361,-0.26)
+	var elbow = Vector3(0.049*side,-0.282,0.028)
+	var hand = Vector3(-0.084*side,-0.363,-0.262)
 	g.pipe(Vector3.ZERO,elbow,0.094*bulk,0.082,FABRIC,12)
-	g.oval(Vector3(0.022*side,-0.033,0),Vector3(0.117*bulk,0.128*bulk,0.144*bulk),paint,14)
-	g.pipe(elbow*0.46,elbow*0.59,0.106*bulk,0.1*bulk,tone,14)
+	g.oval(Vector3(0.022*side,-0.033,0),Vector3(0.099*bulk,0.11*bulk,0.125*bulk),G.tone(paint,0.56),16)
+	g.pipe(elbow*0.48,elbow*0.55,0.102*bulk,0.099*bulk,tone,16)
 	g.oval(elbow,Vector3(0.086,0.09,0.095),LINING,12)
 	g.pipe(elbow,hand,0.088,0.062,FABRIC,12)
 	g.pipe(elbow.lerp(hand,0.23),elbow.lerp(hand,0.77),0.09,0.078,paint,12)
 	g.pipe(elbow.lerp(hand,0.76),elbow.lerp(hand,0.88),0.078,0.073,LINING,12)
-	g.oval(hand,Vector3(0.069,0.084,0.094),BOOTS,12)
-	if side > 0:
-		var p = elbow.lerp(hand,0.68)+Y*0.071
-		g.box(p,Vector3(0.16,0.107,0.21),STRAP,Basis(Y,0.29))
-		g.pipe(p-Z*0.064,p-Z*0.151,0.077,0.072,G.tone(TRIM,0.24),14)
-		g.pipe(p-Z*0.151,p-Z*0.159,0.06,0.06,G.tone(tone,0.01),14)
-	else:
-		g.box(elbow.lerp(hand,0.63)+Y*0.075,Vector3(0.101,0.03,0.124),G.tone(tone,0.04))
+	Gear.sleeves(g,side,elbow,hand,bulk,paint,tone)
 	g.spawn(shoulder,mat,"Sleeve")
 
 func _machine():
@@ -282,7 +249,7 @@ func _process(delta):
 
 func _animate(dt):
 	clock += dt
-	gait += dt*12.0*motion
+	gait += dt*17.0*motion
 	rotation.y = lerp_angle(rotation.y,facing,minf(1.0,dt*17.0))
 	windup = move_toward(windup,0.0,dt*1.9)
 	impact = move_toward(impact,0.0,dt*4.5)
@@ -294,23 +261,43 @@ func _animate(dt):
 	scale = Vector3.ONE
 	var breath = sin(clock*2.1)*0.008
 	if team == 0:
-		var step = sin(gait)*motion
-		crouch = move_toward(crouch,1.0 if at_cover and motion < 0.1 and windup < 0.2 else 0.0,dt*4)
-		torso.position.y = 0.884+breath+absf(step)*0.046-0.265*crouch
-		torso.rotation = Vector3(-0.09 - motion*0.17 - 0.28*crouch + impact*0.3,step*0.079,impact*0.16)
-		torso.position.z = crouch*0.12
-		helmet.rotation = Vector3(0.105+crouch*0.25,sin(clock*0.83)*0.087,0)
+		var speed = clampf(motion,0.0,1.0)
+		var step = sin(gait)*speed
+		crouch = move_toward(crouch,1.0 if at_cover and speed < 0.1 and windup < 0.2 else 0.0,dt*4.0)
+		torso.position.y = 0.877+breath-speed*0.062+absf(step)*0.026-0.268*crouch
+		torso.position.z = crouch*0.128
+		torso.rotation = Vector3(-0.071-speed*0.21-0.31*crouch+impact*0.3,
+			step*0.11+sin(clock*0.72)*0.019,impact*0.16+speed*cos(gait)*0.038)
+		helmet.rotation = Vector3(0.084+crouch*0.29+speed*0.12,sin(clock*0.83)*0.087-step*0.045,0)
 		for l in limbs:
 			var hip = l[0]
 			var knee = l[1]
 			var side = l[2]
+			var foot = l[3]
 			hip.position.y = torso.position.y-0.003
-			hip.position.z = side*0.077+0.12*crouch
-			hip.rotation.x = step*side*0.61 + 0.79*crouch + 0.07
-			knee.rotation.x = -maxf(0.0,cos(gait)*side)*motion*0.73-crouch*1.46-0.09
+			hip.position.z = side*0.045+0.12*crouch
+			# Two-link sagittal IK. Both soles stay planted when taking cover.
+			var lift = maxf(0.0,cos(gait)*side)*speed
+			var ankle_y = 0.113 + lift*0.183
+			var ankle_z = side*(0.069+0.081*crouch)-step*side*0.295
+			var y = hip.position.y-ankle_y
+			var z = hip.position.z-ankle_z
+			var upper = 0.41413
+			var lower = 0.36599
+			var reach = clampf(sqrt(y*y+z*z),0.135,upper+lower-0.0001)
+			var bend = acos(clampf((reach*reach-upper*upper-lower*lower)/(2.0*upper*lower),-1.0,1.0))
+			var upper_angle = atan2(z,y)+atan2(lower*sin(bend),upper+lower*cos(bend))
+			hip.rotation.x = upper_angle-atan2(0.065,0.409)
+			knee.rotation.x = -bend+atan2(0.065,0.409)+atan2(0.076,0.358)
+			# Cancel both sagittal rotations before yawing the toe out.
+			var flat = -(hip.rotation.x+knee.rotation.x)-lift*0.24
+			foot.basis = Basis(X,flat)*Basis(Y,-side*0.11)
 		for arm in arms:
-			arm[0].rotation.x = -step*arm[1]*0.5+windup*(1.02 if arm[1] > 0 else 0.36)+0.16
-			arm[0].rotation.z = arm[1]*(0.065+motion*0.085)
+			var s = arm[1]
+			var joint = arm[0]
+			joint.rotation.x = -step*s*0.56+windup*(0.83 if s>0 else 0.36)+0.062+sin(clock*1.8+s)*0.017
+			joint.rotation.z = s*(0.024+speed*0.11+0.15*crouch)
+			joint.rotation.y = s*(0.165+0.15*crouch+windup*0.23)
 	else:
 		torso.position.y = 0.765*bulk+breath-0.035*absf(sin(gait))*motion
 		torso.rotation.x = motion*-0.093+impact*0.27

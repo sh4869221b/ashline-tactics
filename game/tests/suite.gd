@@ -12,6 +12,7 @@ func _initialize():
 	breach()
 	roles()
 	results()
+	preload("res://tests/rig_test.gd").run(self)
 	preload("res://tests/sight.gd").run(self)
 	preload("res://tests/progress.gd").run(self)
 	finish()

@@ -260,6 +260,18 @@ func portrait(id = 0):
 	rigs[id].facing = PI-0.23
 	rigs[id].rotation.y = rigs[id].facing
 	rigs[id].at_cover = false
+	var rim = OmniLight3D.new()
+	rim.position = rigs[id].position+Vector3(1.15,2.32,-1.21)
+	rim.light_color = Color("ffcb91")
+	rim.omni_range = 4.7
+	rim.light_energy = 6.2
+	add_child(rim)
+	var key = OmniLight3D.new()
+	key.position = rigs[id].position+Vector3(-1.22,2.14,1.52)
+	key.light_color = Color("c6e7f0")
+	key.omni_range = 4.0
+	key.light_energy = 3.1
+	add_child(key)
 	_update_camera()
 
 func snap():
@@ -289,7 +301,7 @@ func _update_camera():
 		var pos = rigs[hero].position
 		var dir = Vector3(0.45+0.08*sin(time*0.12),0,1.0).normalized()
 		var right = Vector3(dir.z,0,-dir.x)
-		var aim = pos + Y*1.26 - right*0.73
+		var aim = pos + Y*1.275 - right*0.574
 		cam.position = aim + dir*2.52+Y*(0.14+0.045*sin(time*0.35))
 		cam.look_at(aim,Y)
 		env.fog_depth_begin = 3.4

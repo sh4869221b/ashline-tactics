@@ -448,7 +448,7 @@ func _play_events(list):
 					var point = world.location(cell)
 					rig.look_at_world(point)
 					var tween = create_tween()
-					var duration = (0.083 if event.silent else 0.137)*pace
+					var duration = (0.173 if event.silent else 0.272)*pace
 					audio.cue("step")
 					tween.tween_property(rig,"position",point,duration)
 					await tween.finished

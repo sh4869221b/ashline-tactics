@@ -52,6 +52,79 @@ func box(p,d,col,rot = Basis.IDENTITY):
 	face(pos+z,x,y,c)
 	face(pos-z,y,x,c)
 
+# Chamfered case or rigid plate. The two narrow bevel rings catch light even
+# on a small prop, while a flat front surface keeps labels and fasteners flush.
+func panel(p, d, col, chamfer = 0.012, edge = 0.003, rot = Basis.IDENTITY):
+	var color = Color(col) if col is String else col
+	var a = axis*rot
+	var center = offset+axis*p
+	var r = minf(chamfer,minf(d.x,d.y)*0.39)
+	var bevel = minf(edge,minf(d.z*0.39,r*0.72))
+	var rings = []
+	for k in 4:
+		var inset = bevel if k == 0 or k == 3 else 0.0
+		var x = d.x*0.5-inset
+		var y = d.y*0.5-inset
+		var z = [-d.z*0.5, -d.z*0.5+bevel, d.z*0.5-bevel, d.z*0.5][k]
+		var h = r-inset*0.57
+		var ring = PackedVector3Array()
+		for q in [Vector3(-x+h,-y,z),Vector3(x-h,-y,z),Vector3(x,-y+h,z),
+				Vector3(x,y-h,z),Vector3(x-h,y,z),Vector3(-x+h,y,z),
+				Vector3(-x,y-h,z),Vector3(-x,-y+h,z)]:
+			ring.append(center+a*q)
+		rings.append(ring)
+		if k == 0 or k == 3:
+			var base = verts.size()
+			var n = -a.z if k==0 else a.z
+			for pt in ring:
+				_vertex(pt,n,color)
+			for i in range(1,7):
+				var face_ids = [base,base+i,base+i+1] if k==0 else [base,base+i+1,base+i]
+				indices.append_array(PackedInt32Array(face_ids))
+		if k > 0:
+			var prev = rings[k-1]
+			for i in 8:
+				var j = (i+1)%8
+				var n = (prev[j]-prev[i]).cross(ring[i]-prev[i]).normalized()
+				var v = verts.size()
+				for pt in [prev[i],prev[j],ring[j],ring[i]]:
+					_vertex(pt,n,color)
+				_quad(v,v+1,v+2,v+3)
+
+# Parallel-transported rings for jacket welts, cables and curved pipes.
+func tube(points, radius, col, sides = 7):
+	if points.size() < 2: return
+	var color = Color(col) if col is String else col
+	var right = X
+	for j in points.size():
+		var p = points[j]
+		var along = (points[mini(j+1,points.size()-1)]-points[maxi(0,j-1)]).normalized()
+		if absf(along.dot(right)) > 0.995:
+			right = Y if absf(along.y)<0.9 else Z
+		var forward = right.cross(along).normalized()
+		right = along.cross(forward).normalized()
+		var base = verts.size()
+		for i in sides:
+			var ang = TAU*i/sides
+			var n = cos(ang)*right + sin(ang)*forward
+			_vertex(offset+axis*(p+radius*n),axis*n,color)
+			if j > 0:
+				var ix = base+i
+				var nxt = base+(i+1)%sides
+				_quad(ix-sides,ix,nxt,nxt-sides)
+
+func cable(a, knot, b, radius, col, divisions = 8, sides = 7):
+	var points = PackedVector3Array()
+	for i in range(divisions+1):
+		var t = float(i)/divisions
+		points.append(a.lerp(knot,t).lerp(knot.lerp(b,t),t))
+	tube(points,radius,col,sides)
+
+func rivet(p, size, col, rot = Basis.IDENTITY):
+	var outward = -rot.z
+	pipe(p,p+outward*size*0.53,size,size*0.86,col,8)
+	box(p+outward*size*0.56,Vector3(size*1.25,size*0.27,size*0.09),"212a30",rot)
+
 func beam(a,b,w,h,col):
 	var along = (b-a).normalized()
 	var side = (Y if absf(along.y) < 0.95 else Z).cross(along).normalized()
@@ -107,12 +180,28 @@ func pipe(a,b,r1,r2,col,sides = 10):
 	lathe(a,[[0.0,r1,r1],[distance,r2,r2]],col,sides,rot)
 
 func oval(p,r,col,sides = 12,segments = 7,rot = Basis.IDENTITY):
-	var rings = []
-	for i in range(segments+1):
-		var t = PI * (float(i)/segments - 0.5)
-		var w = maxf(0.01,cos(t))
-		rings.append([sin(t)*r.y,w*r.x,w*r.z])
-	lathe(p,rings,col,sides,rot)
+	var c = Color(col) if col is String else col
+	var a = axis*rot
+	var center = offset+axis*p
+	var base = verts.size()
+	_vertex(center-a.y*r.y,-a.y,c)
+	for row in range(1,segments):
+		var altitude = PI * (float(row)/segments - 0.5)
+		var horizontal = cos(altitude)
+		for j in sides:
+			var ang = TAU*j/sides
+			var dir = Vector3(horizontal*cos(ang),sin(altitude),horizontal*sin(ang))
+			_vertex(center+a*(dir*r),a*(dir/r).normalized(),c)
+			var i = base+1+(row-1)*sides+j
+			var nxt = base+1+(row-1)*sides+(j+1)%sides
+			if row == 1:
+				indices.append_array(PackedInt32Array([base,nxt,i]))
+			else:
+				_quad(i-sides,i,nxt,nxt-sides)
+	var top = verts.size()
+	_vertex(center+a.y*r.y,a.y,c)
+	for j in sides:
+		indices.append_array(PackedInt32Array([top,top-sides+j,top-sides+(j+1)%sides]))
 
 func mesh(material = null):
 	var arrays = []
