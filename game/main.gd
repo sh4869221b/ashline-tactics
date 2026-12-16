@@ -22,6 +22,8 @@ var profile_list = []
 var pending_level = 1
 var archive
 var campaign = {}
+var practice
+var manual = preload("res://view/field_guide.gd").new()
 var battle
 var saved = {}
 var page = "title"
@@ -88,7 +90,7 @@ func exit_game(code = 0):
 	if closing:
 		return
 	closing = true
-	if not testing and not campaign.is_empty():
+	if not testing and not practice and not campaign.is_empty():
 		# The model may already be settled while a final effect is visible.
 		if page == "battle" and battle and battle.s.result == "win":
 			Campaign.resolve(campaign,battle.s)
@@ -128,6 +130,8 @@ func notify(message,seconds = 3.0):
 	toast_time = seconds
 
 func _save():
+	if practice:
+		return true
 	if campaign.is_empty():
 		return false
 	var state = battle.s if page == "battle" and battle and battle.s.result != "win" else {}
@@ -219,7 +223,15 @@ func _new_campaign(level):
 	campaign = fresh
 	_base(false)
 
+func _start_practice():
+	practice = preload("res://view/practice.gd").new()
+	campaign = Campaign.create()
+	slot = 0
+	toast_time = 0.0
+	_deploy()
+
 func _title():
+	practice = null
 	page = "title"
 	modal = ""
 	busy = false
@@ -270,9 +282,14 @@ func _deploy(resume = {}):
 		_enemy_phase()
 	else:
 		audio.cue("enter")
-		notify(Data.OPS[battle.s.stage].order,3.6)
+		if not practice: notify(Data.OPS[battle.s.stage].order,3.6)
 
 func _result():
+	if practice:
+		busy = false
+		modal = "drill_over"
+		audio.cue("win" if battle.s.result=="win" else "loss")
+		return
 	page = "result"
 	busy = false
 	_clear()
@@ -283,6 +300,11 @@ func _result():
 		rewards = []
 		audio.cue("loss")
 	_save()
+
+func cancel_target():
+	if practice and practice.checking(self):
+		practice.advance(self)
+	_clear()
 
 func _clear():
 	action = "move"
@@ -315,6 +337,9 @@ func _pick_member(id):
 
 func _back():
 	rotating_suit = false
+	if practice and modal in ["trained","drill_over"]:
+		_title()
+		return
 	if modal=="promote" and showcase:
 		modal = "growth"
 		return
@@ -327,6 +352,35 @@ func choose(key):
 	if not key:
 		return
 	audio.cue("click")
+	if (key=="drill" and page=="title") or (key=="practice_restart" and practice):
+		_start_practice()
+		return
+	if practice:
+		match key:
+			"practice_hint":
+				practice.preview(self)
+				return
+			"drill_exit":
+				_title()
+				return
+			"practice_free":
+				if modal=="trained":
+					modal = ""
+					practice.free_play = true
+					_clear()
+				return
+			"end":
+				if not practice.end_allowed():
+					notify("基本演習の手順を確認してください。H で指示を選択できます。")
+					return
+	if modal=="guide":
+		if key.begins_with("manual_"):
+			manual.input(key)
+			return
+		if key=="lookup_member" and page=="base":
+			modal = ""
+			choose("growth")
+			return
 	if key == "close":
 		_back()
 		return
@@ -546,6 +600,13 @@ func _click_cell(k):
 func _execute(allow_friendly = false):
 	if target < 0 or busy or modal or page != "battle":
 		return
+	if practice and not practice.free_play:
+		if practice.checking(self):
+			cancel_target()
+			return
+		if not practice.ready(self):
+			notify("演習の水色の印を確認。H で指示を選択できます。")
+			return
 	var p = battle.preview(active,action,target)
 	if not p.legal:
 		notify(p.reason)
@@ -571,6 +632,7 @@ func _execute(allow_friendly = false):
 	if battle.s.result:
 		_result()
 		return
+	if practice: practice.advance(self)
 	_replot()
 	if battle.s.units[active].ap <= 0:
 		var id = battle.next_ready(active)
@@ -606,7 +668,10 @@ func _enemy_phase():
 		echo_index = 0
 		audio.cue("ready")
 		_save()
-		notify("第 %d ターン　自軍フェーズ" % battle.s.round,1.5)
+		if practice and not practice.free_play:
+			practice.advance(self)
+		else:
+			notify("第 %d ターン　自軍フェーズ" % battle.s.round,1.5)
 		_update_hover(ui.mouse)
 
 func _play_events(list):
@@ -798,7 +863,7 @@ func _input(event):
 			if modal:
 				_back()
 			elif page == "battle" and not busy:
-				_clear()
+				cancel_target()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if ui.drawn_page != page or ui.drawn_modal != modal:
@@ -832,6 +897,12 @@ func _key(code):
 	if modal:
 		if code == KEY_ESCAPE or (modal=="guide" and code == KEY_F1):
 			_back()
+		elif modal=="guide":
+			manual.keyboard(code)
+		elif code==KEY_ENTER and modal=="trained":
+			choose("practice_free")
+		elif code==KEY_ENTER and modal=="drill_over":
+			choose("practice_restart")
 		elif modal=="growth":
 			match code:
 				KEY_T: _back()
@@ -869,9 +940,11 @@ func _key(code):
 		match code:
 			KEY_ESCAPE:
 				if target >= 0 or action!="move":
-					_clear()
+					cancel_target()
 				else:
 					modal = "pause"
+			KEY_H:
+				if practice: choose("practice_hint")
 			KEY_M: _choose_action("move")
 			KEY_F: _choose_action("pulse")
 			KEY_B: _choose_action("charge")

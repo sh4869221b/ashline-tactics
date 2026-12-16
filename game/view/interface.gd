@@ -80,7 +80,7 @@ func _draw():
 		_modal()
 	if app.toast and app.toast_time > 0:
 		var w = clampf(JP.get_string_size(app.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+70,300,1100)
-		var y = 116.0 if app.page == "battle" else screen_h-78
+		var y = (176.0 if app.practice else 116.0) if app.page == "battle" else screen_h-78
 		_rect((screen_w-w)*0.5,y,w,46,INK)
 		_rect((screen_w-w)*0.5,y,4,46,GOLD)
 		_txt(app.toast,(screen_w-w)*0.5,y+8,18,WHITE,w,1)
@@ -235,7 +235,7 @@ func _title():
 	_rect(x+4,y+353,59,4,GOLD)
 	_txt("灰　潮　線",x+82,y+331,33,WHITE)
 	_txt("夜明けまでに、水門を取り戻せ。",x+3,y+395,20,SOFT)
-	var options = [["new","新しい作戦","NEW CAMPAIGN"],["profiles","作戦記録　%02d" % (app.prefs.profile+1),"SAVE SLOTS"],["guide","遊び方","FIELD MANUAL"],["settings","設定","SETTINGS"],["quit","終了","QUIT"]]
+	var options = [["new","新しい作戦","NEW CAMPAIGN"],["drill","基本演習","TRAINING"],["profiles","作戦記録　%02d" % (app.prefs.profile+1),"SAVE SLOTS"],["guide","遊び方","FIELD MANUAL"],["settings","設定","SETTINGS"],["quit","終了","QUIT"]]
 	if not app.saved.is_empty():
 		var op = app.saved.campaign.stage
 		var turn = app.saved.battle.get("round",0)
@@ -243,7 +243,7 @@ func _title():
 		where += "   /   TURN %02d" % turn if turn else ("   /   COMPLETE" if app.saved.campaign.completed else "   /   BASE")
 		options.push_front(["resume","続きから",where])
 	for i in options.size():
-		var yy = y+462+i*57
+		var yy = y+450+i*54
 		var item = options[i]
 		var hover = _hit(item[0],x,yy,435,50)
 		var hot = i==0
@@ -418,41 +418,29 @@ func _profile_panel(x,y,w):
 
 func _modal():
 	_rect(0,0,screen_w,screen_h,Color("03090ed9"))
+	if app.modal in ["trained","drill_over"]:
+		app.practice.summary(self,app)
+		return
 	if app.modal=="growth":
 		preload("res://view/dossier.gd").draw(self,app)
 		return
-	var wide = app.modal == "guide"
-	var w = 1140 if wide else (848 if app.modal=="profiles" else 704)
-	var h = {"guide":738,"promote":420,"profiles":651,"settings":676,"new":530,"pause":530}.get(app.modal,340)
+	if app.modal=="guide":
+		app.manual.draw(self,app)
+		return
+	var w = 848 if app.modal=="profiles" else 704
+	var h = {"promote":420,"profiles":651,"settings":676,"new":530,"pause":530}.get(app.modal,340)
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
 	_rect(x,y,w,4,GOLD)
 	_outline(x,y,w,h,EDGE)
-	var label = {"profiles":"作戦記録","replace":"記録 %02d　上書きの確認" % (app.prefs.profile+1),"new":"新しい作戦","settings":"設定","pause":"一時停止","guide":"遊び方",
+	var label = {"profiles":"作戦記録","replace":"記録 %02d　上書きの確認" % (app.prefs.profile+1),"new":"新しい作戦","settings":"設定","pause":"一時停止",
 		"promote":"昇進の確認","end":"自軍フェーズを終了","leave":"作戦を中断","quit":"ゲームを終了",
 		"repeat":"任務をやり直す","charge":"味方が範囲内にいます","deploy":"昇進を保留して出撃"}.get(app.modal,"確認")
 	_txt(label,x+39,y+27,30)
 	_button("close","戻る　Esc",x+w-165,y+24,131,48,false,true,"",16)
 	_rect(x+39,y+94,w-78,1,EDGE)
 	match app.modal:
-		"guide":
-			var notes = [
-				["01     /     自軍フェーズ","隊員には毎ターン 2 AP。移動してからパルスを使う、移動を 2 回使うなど、行動の組合せは自由。1 ～ 4 または Tab で隊員を切り替え。"],
-				["02     /     指示の出し方","左クリックで移動先や対象を選び、同じ場所をもう一度クリックするか Enter で実行。右クリックで取消。敵を直接選ぶとパルスに切り替わる。"],
-				["03     /     遮蔽と射線","敵の方向に障害物が隣接すると防御。半遮蔽は命中 −22、全遮蔽は −40。連続した壁は射線を遮る。側面に回り込むと防御を崩せる。高所からは命中 ＋10。"],
-				["04     /     装備と反応","破砕球で 3 × 3 マスの遮蔽を破壊。× 印が崩れ、味方にも当たる。移動先の赤い点は露出、盾は遮蔽、経路の ! は監視に反応される場所。先導士のスリップで監視を避けられる。"],
-				["05     /     作戦卓と昇進","出撃枠を選び、控えの隊員を選んで交代。成功時に全員が経験を得る。昇進ごとに 2 つの能力から 1 つを選択。倒れた隊員は次の 1 任務だけ耐久が下がる。"],
-				["06     /     カメラと保存","WASD または中ドラッグで移動、Q / E で回転、ホイールで拡縮。X で壁を低く表示。Home で全景。行動後は自動保存。Esc で中断、F1 でこの画面。"]
-			]
-			for i in notes.size():
-				var xx = x+39+(i%2)*542
-				var yy = y+120+int(i/2)*170
-				_txt(notes[i][0],xx,yy,20,MINT)
-				_para(notes[i][1],xx,yy+39,504,17,SOFT,27)
-			_rect(x+39,y+634,w-78,1,EDGE)
-			_txt("M 移動　 F パルス　 B 破砕球　 R 固有能力　 O 監視　 V 防御　 C 接続・回収　 Space ターン終了",x+40,y+658,18,WHITE,w-80)
-			_txt("F3 観察・解除　 ドラッグ 回転　 R / F 高さ　 G 移動範囲　 N 目標経路　 L 行動記録　 F11 全画面　 Esc 取消",x+40,y+694,16,DIM)
 		"profiles":
 			_profile_panel(x,y,w)
 		"new":
@@ -481,8 +469,11 @@ func _modal():
 					_button(keys[j],values[j],x+425,yy,239,48)
 			_txt("表示モード　F11　　／　　設定は自動保存",x+42,y+h-56,15,DIM)
 		"pause":
+			var options = [["close","作戦に戻る"],["settings","設定"],["repeat","この任務をやり直す"],["leave","保存してタイトルへ"]]
+			if app.practice:
+				options = [["close","演習に戻る"],["settings","設定"],["practice_restart","基本演習を最初から"],["drill_exit","演習を終了してタイトルへ"]]
 			for j in 4:
-				var item = [["close","作戦に戻る"],["settings","設定"],["repeat","この任務をやり直す"],["leave","保存してタイトルへ"]][j]
+				var item = options[j]
 				_button(item[0],item[1],x+40,y+120+j*94,w-80,71,j==0)
 		_:
 			var warning = {"promote":"選択を確定します。習得後は変更できません。","end":"まだ行動できる隊員がいます。残りの AP を放棄して警備機の行動に移ります。","leave":"現在の進行を保存してタイトル画面に戻ります。","quit":"ゲームを終了します。","repeat":"現在の戦況を破棄し、同じ班で任務の最初から再開します。","charge":"この範囲には味方も含まれます。味方にもダメージを与えます。","deploy":"昇進できる隊員が残っています。能力の選択は次の任務後にも行えます。"}
@@ -925,6 +916,8 @@ func _board():
 		if status:
 			_rect(xx-2,yy-23,bar_w+4,22,INK)
 			_txt(status,xx,yy-22,13,GOLD,bar_w,1)
+	if ready and app.practice:
+		app.practice.marker(self,app)
 	if app.float_label != "" and app.float_pos >= 0:
 		var where = world.screen(app.float_pos,2.68)
 		_rect(where.x-75,where.y-22,150,39,BLACK)
@@ -1050,6 +1043,7 @@ func _hud():
 		var pos = app.target if app.target >= 0 else app.hovered
 		_intel(pos,app.prediction)
 		_forecast(y)
+		if app.practice: app.practice.panel(self,app)
 	else:
 		var stream = app.playback
 		var px = screen_w*0.5-273
@@ -1146,7 +1140,8 @@ func _forecast(y):
 	blockers.append(Rect2(x,y-65,862,51))
 	if selected:
 		_txt(text,x+18,y-54,17,col,634)
-		_button("execute","実行  Enter",x+677,y-59,172,39,true,true,"",17)
+		var cancel = app.practice and app.practice.checking(app)
+		_button("execute","取消  Esc" if cancel else "実行  Enter",x+677,y-59,172,39,true,true,"",17)
 	else:
 		_txt(text,x+14,y-54,17,col,834,1)
 	if selected:

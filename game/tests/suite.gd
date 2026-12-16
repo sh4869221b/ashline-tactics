@@ -12,6 +12,14 @@ func _initialize():
 	layouts()
 	breach()
 	roles()
+	var manual = preload("res://view/field_guide.gd").new()
+	manual.keyboard(KEY_2)
+	for i in 5:
+		var value = manual.diagram.preview
+		verify(value.legal==(i!=2),"manual line of sight case "+str(i))
+		verify(value.chance==[51,33,33,73,73][i],"manual faithfully reports changes in cover")
+		manual.keyboard(KEY_E)
+	verify(manual.example==0 and manual.page==1,"manual navigation wraps")
 	preload("res://tests/perks_test.gd").run(self)
 	results()
 	preload("res://tests/rig_test.gd").run(self)

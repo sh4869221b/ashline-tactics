@@ -255,9 +255,27 @@ func run(controller,args):
 		app.world.pitch = 0.71
 		app.world.snap()
 		await _render_check("06-close")
+		var before_manual = app.battle.s.duplicate(true)
 		_press(KEY_F1)
 		await _render_check("07-guide")
+		await _button("manual_tab_1")
+		_check(app.manual.page==1 and app.manual.diagram.preview.chance==51,"interactive cover example")
+		_press(KEY_E)
+		_check(app.manual.diagram.preview.chance==33,"full cover case")
+		await _button("manual_case_2")
+		_check(not app.manual.diagram.preview.legal,"continuous wall case")
+		await _render_check("manual-cover")
+		_press(KEY_E)
+		_check(app.manual.diagram.preview.chance==73,"flank in manual")
+		_press(KEY_E)
+		_check(app.manual.diagram.preview.cover==0,"cleared wall in manual")
+		for j in range(2,5):
+			_press(KEY_RIGHT)
+			_check(app.manual.page==j,"manual page "+str(j))
+			await _render_check("manual-"+str(j))
+		_press(KEY_1)
 		_press(KEY_ESCAPE)
+		_check(app.battle.s==before_manual and not app.modal,"manual preserves live board")
 	await _retry()
 	var press = renders and OS.get_environment("ASHLINE_PRESS_SHOTS") == "1"
 	if press and not failed:
@@ -266,6 +284,8 @@ func run(controller,args):
 		await _first_promotion()
 	if not failed:
 		await _profiles()
+	if not failed:
+		await _drill()
 	if press and not failed:
 		await _survey()
 	_finish()
@@ -425,6 +445,73 @@ func _profiles():
 	_check(app.prefs.profile==0 and app.saved==original,"original slot still holds promoted squad")
 	if not failed:
 		print("ASHLINE_PROFILES_OK")
+
+func _slot_hashes():
+	var files = {}
+	for i in app.PROFILE_COUNT:
+		var book = app._book(i)
+		for ext in [".json",".bak",".new"]:
+			var path = book.base+ext
+			if FileAccess.file_exists(path):
+				files[path] = FileAccess.get_sha256(path)
+	return files
+
+func _drill():
+	var hashes = _slot_hashes()
+	var prior = app.saved.duplicate(true)
+	await _button("drill")
+	if not _check(app.practice!=null and app.page=="battle","training from title"): return
+	_press(KEY_SPACE)
+	_check(app.modal=="" and app.practice.index==0,"cannot end early in guided mode")
+	var before = app.battle.s.duplicate(true)
+	app._click_cell(Board.at(5,11))
+	_press(KEY_ENTER)
+	_check(app.battle.s==before and app.practice.index==0,"unexpected action cannot spend an AP")
+	_press(KEY_ESCAPE)
+	_press(KEY_ESCAPE)
+	await _button("practice_restart")
+	_check(app.practice.index==0 and app.battle.s==before,"practice can restart without a campaign reset")
+	for i in app.practice.LESSONS.size():
+		if not _check(app.practice.index==i,"advance lesson "+str(i+1)): return
+		var step = app.battle.s.duplicate(true)
+		if i==0 and renders:
+			await _frame()
+			_click(app.world.screen(app.practice.position))
+		elif i==2 or i==8:
+			await _button("practice_hint")
+		else:
+			_press(KEY_H)
+		if i==9:
+			_check(app.modal=="end","end of training turn needs confirmation")
+		else:
+			if not _check(app.practice.ready(app),"prepare ordinary command "+str(i+1)): return
+			_check(app.battle.s==step,"guidance only selects, never performs")
+		if i==0 or i==3 or i==4:
+			var expected = {0:[0,0,1],3:[1,0,0],4:[0,1,0]}[i]
+			_check(app.prediction.exposure.cover==expected,"training uses actual cover")
+		if i==3:
+			_press(KEY_ESCAPE)
+			_check(app.battle.s==step,"cancel exposed movement at no cost")
+		else:
+			_press(KEY_ENTER)
+		if i==2:
+			_check(app.battle.s.destroyed==3,"real training breach")
+		if i==6:
+			_check(app.battle.s.units[0].shield==3,"dome protects runner")
+		if i==9:
+			_check(app.battle.s.round==2 and app.battle.living(0).size()==4,"survive using cover and support")
+	_check(app.modal=="trained" and _slot_hashes()==hashes,"graduation never rewrites the campaign")
+	await _button("practice_free")
+	_check(app.practice.free_play and not app.modal,"continue in free practice")
+	_press(KEY_1)
+	_press(KEY_V)
+	_press(KEY_ENTER)
+	_check(app.battle.s.units[0].brace,"ordinary free command")
+	_press(KEY_ESCAPE)
+	await _button("drill_exit")
+	_check(app.page=="title" and not app.practice and app.saved==prior and _slot_hashes()==hashes,"leave practice preserving every save and backup")
+	if not failed:
+		print("ASHLINE_PRACTICE_OK 11 lessons protected_files=",hashes.size())
 
 func _first_promotion():
 	await _play_stage()

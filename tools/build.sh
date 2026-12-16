@@ -36,6 +36,7 @@ run_checked smoke timeout 90 "$bin/ASHLINE" --headless -- --smoke
 grep -q 'ASHLINE_SMOKE_OK' out/smoke.log
 grep -q 'ASHLINE_RETRY_OK' out/smoke.log
 grep -q 'ASHLINE_PROFILES_OK' out/smoke.log
+grep -q 'ASHLINE_PRACTICE_OK' out/smoke.log
 run_checked rehearsal timeout 150 "$bin/ASHLINE" --headless -- --rehearse --animated
 grep -q 'ASHLINE_REHEARSAL_OK' out/rehearsal.log
 run_checked upgrade python3 tools/verify_upgrade.py "$bin/ASHLINE"
