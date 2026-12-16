@@ -57,6 +57,8 @@ var view_backup = {}
 var prefs = {"volume":0.7,"score":true,"ambient":true,"shadows":true,"weather":true,"follow":true,"speed":0,"profile":0}
 var testing = false
 var closing = false
+var hdr_status = "off"
+var hdr_headroom = 1.0
 var pad = preload("res://view/gamepad.gd").new()
 
 func _ready():
@@ -82,12 +84,15 @@ func _ready():
 	get_window().min_size = Vector2i(1024,576)
 	_title()
 	_apply_upscaling()
+	_apply_hdr()
 	if "--verify-renderer" in args:
 		await RenderingServer.frame_post_draw
 		var actual = RenderingServer.get_current_rendering_method()
 		var vp = get_viewport()
 		print("ASHLINE_RENDERER ",actual," ",RenderingServer.get_current_rendering_driver_name(),
 			" ",DisplayServer.get_name().to_lower()," ", vp.scaling_3d_mode," ",vp.scaling_3d_scale)
+		print("ASHLINE_HDR_STATUS ",hdr_status," ",get_window().hdr_output_requested,
+			" ",get_window().get_output_max_linear_value())
 		exit_game()
 		return
 	if testing:
@@ -109,6 +114,33 @@ func _apply_upscaling():
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 	vp.scaling_3d_scale = scales[preset]
 	notify("FSR2：" + {"quality":"画質","balanced":"バランス","performance":"性能"}[preset],6.0)
+
+func _apply_hdr():
+	if OS.get_environment("ASHLINE_HDR")!="1":
+		return
+	if DisplayServer.get_name().to_lower()!="wayland" or RenderingServer.get_current_rendering_method()!="forward_plus" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
+		hdr_status = "blocked"
+		notify("HDR：ネイティブ Wayland と Vulkan が必要です。SDR で表示します。",7.0)
+		return
+	var window = get_window()
+	hdr_status = "requested"
+	window.output_max_linear_value_changed.connect(_hdr_range_changed)
+	window.hdr_output_requested = true
+	_hdr_range_changed(window.get_output_max_linear_value())
+	if hdr_status=="requested":
+		notify("HDR を要求しました。表示機器の HDR 出力は未確認です。",7.0)
+
+func _hdr_range_changed(maximum):
+	var previous = hdr_status
+	hdr_headroom = maximum
+	hdr_status = "headroom" if maximum>1.001 else "requested"
+	_apply_scene_tonemap()
+	if hdr_status!=previous:
+		notify("HDR 出力を確認しました。" if hdr_status=="headroom" else "HDR 出力範囲を確認できません。",7.0)
+
+func _apply_scene_tonemap():
+	if world and world.env:
+		world.env.tonemap_mode = Environment.TONE_MAPPER_AGX if hdr_headroom>1.001 else Environment.TONE_MAPPER_ACES
 
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
@@ -180,6 +212,7 @@ func _build_world(model):
 	world = Port.new()
 	add_child(world)
 	world.setup(model,assets,previous)
+	_apply_scene_tonemap()
 	if previous:
 		previous.queue_free()
 	world.sun.shadow_enabled = prefs.shadows
