@@ -72,6 +72,18 @@ def run(launcher, root, label, expected):
         print(label, cycle, "mission", c["stage"] + 1, "squad", c["squad"], "ranks",
               [len(c["roster"][i]["perks"]) for i in c["squad"]], "cleared", c["completed"])
         old = state
+    before_copy = save.read_bytes()
+    before_backup = backup.read_bytes()
+    process = subprocess.run([launcher, "--headless", "--", "--verify-preview", "--copy-preview"],
+                             env=env, capture_output=True, text=True, timeout=45)
+    result = process.stdout + process.stderr
+    if process.returncode or "ASHLINE_PREVIEW_COPY_OK" not in result or "ERROR:" in result:
+        raise RuntimeError(f"{label} duplication failed\n{result}")
+    if save.read_bytes() != before_copy or backup.read_bytes() != before_backup:
+        raise ValueError(f"{label} duplication modified the original slot")
+    if read(profile / "qa-v010-2.json") != old:
+        raise ValueError(f"{label} copied slot differs from its source")
+    print(label, "duplicated slot 01 to slot 02 without modifying the original")
 
 
 if __name__ == "__main__":
@@ -79,4 +91,4 @@ if __name__ == "__main__":
     for label, expected in DIGESTS.items():
         with tempfile.TemporaryDirectory(prefix="ashline-resume-") as folder:
             run(launcher, Path(folder).resolve(), label, expected)
-    print("ASHLINE_UPGRADE_OK 4 saves 8 processes")
+    print("ASHLINE_UPGRADE_OK 4 saves 12 processes")
