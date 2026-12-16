@@ -11,6 +11,7 @@ const MINT = Color("79e7cf")
 const DIM = Color("9eb1b6")
 const SOFT = Color("c4d3d5")
 const RED = Color("ff876e")
+const WAVE = Color("ff8fc4")
 const BLACK = Color("081318")
 const INK = Color("0c1b22")
 const PANEL = Color("10242c")
@@ -440,6 +441,12 @@ func _modal():
 		_:
 			var warning = {"promote":"選択を確定します。習得後は変更できません。","end":"まだ行動できる隊員がいます。残りの AP を放棄して警備機の行動に移ります。","leave":"現在の進行を保存してタイトル画面に戻ります。","quit":"ゲームを終了します。","repeat":"現在の戦況を破棄し、同じ班で任務の最初から再開します。","charge":"この範囲には味方も含まれます。味方にもダメージを与えます。","deploy":"昇進できる隊員が残っています。能力の選択は次の任務後にも行えます。"}
 			var detail = warning.get(app.modal,"")
+			if app.modal=="end":
+				var risk = 0
+				for member in app.battle.living(0):
+					risk += int(app.battle.echo_loss(member,member.pos)>0)
+				if risk:
+					detail = "反響波の範囲内に %d 人います。退避か防御で回避できます。このまま残り AP を放棄しますか？" % risk
 			if app.modal == "promote":
 				var m = app.campaign.roster[app.member]
 				detail = m.name+"　「"+Data.PERKS[m.role][m.perks.size()][app.choice][0]+"」\n"+detail
@@ -504,6 +511,9 @@ func _intel(position, p):
 		rows.append(["半遮蔽","%d 機" % f.cover[1],MINT])
 		rows.append(["遮蔽なし","%d 機" % uncovered,RED if uncovered else DIM])
 		rows.append(["経路上の監視","%d 回" % risk,RED if risk else MINT])
+		if f.echo>0:
+			color = WAVE
+			rows.append(["反響波による被害","−%d" % f.loss,WAVE])
 		for pad in b.incoming():
 			if pad.pos == position:
 				rows.append(["増援地点","占領で阻止",MINT])
@@ -513,6 +523,8 @@ func _intel(position, p):
 		heading = foe.name
 		caption = "耐久  %d / %d　　射程  %d" % [foe.hp,foe.max_hp,foe.range]
 		color = GOLD if p.legal else RED
+		if foe.has("echo"):
+			rows.append(["反響波","解除済" if foe.mark else "次の敵手番",WAVE])
 		rows.append(["行動傾向",["高所を優先","側面に回る","端末を防衛","保護中は固定"][foe.role],SOFT])
 		rows.append(["基礎命中","%d%%" % actor.aim,WHITE])
 		rows.append(["地形の高低差","%+d" % (10 * signi(p.high)),MINT if p.high > 0 else DIM])
@@ -555,7 +567,7 @@ func _danger_lines(k, exposure):
 	for threat in exposure.threats:
 		var start = world.screen(app.battle.s.units[threat.source].pos,1.04)
 		var finish = world.screen(k,0.55)
-		var tint = [RED,GOLD,MINT][threat.cover]
+		var tint = WAVE if threat.has("echo") else [RED,GOLD,MINT][threat.cover]
 		if app.target >= 0:
 			draw_dashed_line(start,finish,Color(BLACK,0.76),3.5,7.0)
 			draw_dashed_line(start,finish,Color(tint,0.83),1.7,7.0)
@@ -601,6 +613,45 @@ func _badge(pt, bar_w, extra, occupied):
 		_line(Vector2(pt.x,box.end.y),pt+Vector2(0,7),Color(BLACK,0.85),2.8)
 		_line(Vector2(pt.x,box.end.y),pt+Vector2(0,7),Color(SOFT,0.82),1.1)
 	return box
+
+func _echo_tiles(b):
+	var world = app.world
+	for source in b.echo_sources():
+		var center = source.echo
+		var radius = 1.45 if source.role==3 else 1.0
+		var beam_from = world.screen(source.pos,1.34)
+		var beam_to = world.screen(center,0.14)
+		draw_dashed_line(beam_from,beam_to,Color(INK,0.9),3.35,8.0)
+		draw_dashed_line(beam_from,beam_to,Color(WAVE,0.9),1.46,8.0)
+		var pulse = 0.21+0.065*sin(ticker*3.4)
+		for k in Board.circle(center,radius):
+			if b.echo_power(source,k,b.s.cells)<=0:
+				continue
+			_cell(k,WAVE,pulse,1.95,0.92)
+			var poly = _tile(k,0.92)
+			for i in 5:
+				var a = i/5.0
+				var z = (i+1)/5.0
+				_line(poly[0].lerp(poly[3],a),poly[0].lerp(poly[1],z),Color(WAVE,0.64),1.21)
+				_line(poly[2].lerp(poly[3],a),poly[2].lerp(poly[1],z),Color(WAVE,0.64),1.21)
+		_ring(center,0.46+0.09*sin(ticker*3.4),WAVE,2.2)
+
+func _echo_notice(x,y,b):
+	var sources = b.echo_sources()
+	if sources.is_empty() or app.busy:
+		return 0
+	var count = 0
+	for ally in b.living(0):
+		count += int(b.echo_loss(ally,ally.pos)>0)
+	var tip = "次の敵フェーズに発生。退避・全遮蔽・防御で回避。発生源に共鳴タグを付けると解除。"
+	var active = _hit("echo",x,y,398,46,tip)
+	_rect(x,y,398,46,EDGE if active else FADE)
+	_rect(x,y,4,46,WAVE)
+	draw_arc(Vector2(x+23,y+23),11.4,0,TAU,24,WAVE,1.6,true)
+	draw_arc(Vector2(x+23,y+23),5.9,0,TAU,20,WAVE,1.6,true)
+	_txt("反響波　危険 %d 人" % count if count else "反響波　範囲内の被害なし",x+46,y+10,16,WAVE,207)
+	_txt("退避・防御  →",x+249,y+11,15,WHITE,130,2)
+	return 52
 
 func _pad_markers(b,occupied):
 	for pad in b.incoming():
@@ -663,6 +714,8 @@ func _board():
 				_cell(k,Color(GOLD,0.48),0.10,1.1)
 	for k in s.return_zone:
 		_cell(k,Color(MINT,0.74),0.15)
+	if ready:
+		_echo_tiles(b)
 	for i in s.sites.size():
 		if i in s.done or s.carrier >= 0:
 			continue
@@ -738,6 +791,7 @@ func _board():
 		if unit.mark: status = "共鳴"
 		if s.carrier == unit.id: status = "記録筒"
 		if b.protected_core(unit): status = "保護膜"
+		if unit.has("echo"): status = "解除" if unit.mark else "反響波"
 		var rect = _badge(pt,bar_w,23.0 if status else 0.0,occupied)
 		var xx = rect.position.x+3
 		var yy = rect.end.y-19
@@ -799,6 +853,8 @@ func _hud():
 	_txt(op.name,x+20,top+38,22,WHITE)
 	_txt(b.goal(),x+20,top+73,16,MINT,351)
 	var extra = _warning(x,top+114,b) if mine else 0
+	if mine:
+		extra += _echo_notice(x,top+114+extra,b)
 	if app.log_open:
 		var row = top+114+extra
 		var lines = mini(s.feed.size(),7)
@@ -830,6 +886,11 @@ func _hud():
 		_role(unit.role,Vector2(x+41,yy+21),10,col)
 		_txt(unit.name,x+60,yy+7,17,WHITE if unit.hp>0 else RED)
 		_bar(x+15,yy+38,89,5,unit.hp,unit.max_hp,col)
+		if mine and unit.hp>0 and not app.busy:
+			var risk = b.echo_loss(unit,unit.pos)
+			if risk>0:
+				_rect(x+15+89.0*(unit.hp-risk)/unit.max_hp,yy+37,89.0*risk/unit.max_hp,7,WAVE)
+				_txt("−%d" % risk,x+111,yy+8,16,WAVE,36,2)
 		for j in 2:
 			_rect(x+16+24*j,yy+51,19,5,GOLD if unit.ap>j else EDGE)
 		_en("%d/%d" % [unit.hp,unit.max_hp],x+104,yy+33,15,WHITE,44,2)
@@ -911,6 +972,9 @@ func _forecast(y):
 			else:
 				text += "　　射程内 %d 機　 遮蔽有効 %d 機" % [risk.threats.size(),risk.cover[1]+risk.cover[2]]
 				col = GOLD if risk.cover[0] else MINT
+			if risk.loss>0:
+				text += "　 反響波 −%d" % risk.loss
+				col = WAVE
 			for pad in b.incoming():
 				if pad.pos==k:
 					text += "　 増援を阻止"
@@ -923,6 +987,9 @@ func _forecast(y):
 			if p.friendly:
 				text += "　　味方を巻き込みます"
 				col = RED
+		elif p.get("echo_blocked",0)>0:
+			text = "防御で反響波の被害 −%d を無効化　　回避 ＋23" % p.echo_blocked
+			col = MINT
 		elif p.has("restored"):
 			text = "%s　耐久 ＋%d" % [b.s.units[p.target].name,p.restored]
 			col = MINT
@@ -932,6 +999,9 @@ func _forecast(y):
 			col = MINT
 		elif action == "skill":
 			text = Data.ROLES[u.role].detail
+			if u.role==3 and p.target>=0 and b.s.units[p.target].has("echo"):
+				text = "共鳴タグ　　予告中の反響波を解除。味方全員の命中 ＋20、威力 ＋1"
+				col = MINT
 		else:
 			text = HINTS[ACTIONS.find(action)]
 	elif u.ap == 0:

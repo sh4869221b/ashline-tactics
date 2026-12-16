@@ -82,6 +82,8 @@ func valid(data):
 			return false
 		if u.id != i or u.pos not in range(Board.SIZE) or u.role not in range(4) or u.team != int(i >= 4):
 			return false
+		if u.has("echo") and (u.team!=1 or u.role<2 or u.echo not in range(Board.SIZE)):
+			return false
 		if i < 4 and u.member != c.squad[i]:
 			return false
 	return true

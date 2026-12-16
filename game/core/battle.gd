@@ -176,6 +176,7 @@ func preview(id, action, pos):
 		p.cost = u.ap
 		p.pos = u.pos
 		p.cells = [u.pos]
+		p.echo_blocked = echo_loss(u,u.pos) if action=="brace" else 0
 		return p
 	if action == "interact":
 		p.site = site_near(u)
@@ -280,6 +281,7 @@ func exposure(id, pos, path = [], silent = false):
 	var threats = []
 	var reactions = []
 	var available_targets = []
+	var echoes = 0
 	var grazes = [0,0,0]
 	if not path.is_empty() and u.role == 0 and Data.perk(u,1,1):
 		u.evade = 15
@@ -296,13 +298,20 @@ func exposure(id, pos, path = [], silent = false):
 						break
 		u.pos = pos
 		var incoming = pulse_stats(guard,u)
-		if incoming.legal:
+		if guard.has("echo"):
+			var hit = echo_power(guard,pos,s.cells)
+			if hit>0:
+				grazes[incoming.cover] += 1
+				echoes += hit
+				threats.append({"source":guard.id,"chance":100,"cover":incoming.cover,"damage":hit,"echo":true})
+		elif incoming.legal:
 			grazes[incoming.cover] += 1
 			threats.append({"source":guard.id,"chance":incoming.chance,"cover":incoming.cover,"damage":incoming.damage})
 		var outgoing = pulse_stats(u,guard)
 		if outgoing.legal:
 			available_targets.append({"id":guard.id,"chance":outgoing.chance})
-	return {"threats":threats,"reactions":reactions,"targets":available_targets,"cover":grazes}
+	return {"threats":threats,"reactions":reactions,"targets":available_targets,"cover":grazes,
+		"echo":echoes,"loss":mini(u.hp,maxi(0,echoes-u.shield))}
 
 func _breach_preview(p):
 	p.broken = []
@@ -330,12 +339,15 @@ func _breach_preview(p):
 		for foe in living(FOE):
 			if foe.id in disabled: continue
 			var gap = Board.distance(ally.pos,foe.pos)
-			if gap > maxf(ally.range,foe.range): continue
+			if gap > maxf(ally.range,foe.range) and not foe.has("echo"): continue
 			if Board.trace(after,ally.pos,foe.pos) >= 0: continue
 			var opened = Board.trace(s.cells,ally.pos,foe.pos) >= 0
 			if opened and gap <= ally.range and not protected_core(foe):
 				p.opened += 1
-			if gap <= foe.range and (opened or Board.cover(after,ally.pos,foe.pos) < Board.cover(s.cells,ally.pos,foe.pos)):
+			if foe.has("echo"):
+				if echo_power(foe,ally.pos,after)>echo_power(foe,ally.pos,s.cells):
+					p.exposed += 1
+			elif gap <= foe.range and (opened or Board.cover(after,ally.pos,foe.pos) < Board.cover(s.cells,ally.pos,foe.pos)):
 				p.exposed += 1
 
 func act(id,action,pos):
@@ -533,8 +545,62 @@ func enemy_step():
 	_begin_round()
 	return true
 
+# A shell or core holds its next activation on a visible set of cells.
+# The field is stationary. Moving out, cover, defense and tags have the
+# same effect in the forecast, when saving and when the field resolves.
+func echo_sources():
+	return s.units.filter(func(u): return u.team==FOE and u.hp>0 and u.has("echo") and not u.mark)
+
+func echo_power(source, pos, cells):
+	if not source.has("echo") or source.mark or source.hp==0:
+		return 0
+	if Board.distance(source.echo,pos) > (1.45 if source.role==3 else 1.0):
+		return 0
+	if not Board.walkable(cells[pos]) or Board.trace(cells,source.pos,pos)>=0:
+		return 0
+	var cover = Board.cover(cells,pos,source.pos)
+	if cover==2:
+		return 0
+	return (4 if source.role==3 else 3) + int(s.difficulty==2) - 2*cover
+
+func echo_loss(member,pos):
+	if member.brace:
+		return 0
+	var total = 0
+	for source in echo_sources():
+		total += echo_power(source,pos,s.cells)
+	return mini(member.hp,maxi(0,total-member.shield))
+
+func _prepare_echo(source,center):
+	if source.role<2 or s.round>=s.limit or living(FRIEND).is_empty():
+		return
+	source.echo = center
+	events.append({"type":"telegraph","id":source.id,"pos":center,"label":"反響波を予告"})
+	_note(source.name+"　反響波を予告。範囲外へ退避")
+
+func _echo(u):
+	var pos = u.echo
+	var broken = u.mark>0
+	events.append({"type":"echo","id":u.id,"pos":pos,"muted":broken,
+		"radius":3.12 if u.role==3 else 2.58})
+	if broken:
+		_note("共鳴タグが反響波を解除")
+	else:
+		_note(u.name+"　反響波")
+		for ally in living(FRIEND):
+			var value = echo_power(u,ally.pos,s.cells)
+			if value>0:
+				if ally.brace:
+					_note(ally.name+"　防御で無効化")
+				else:
+					_damage(u,ally,value)
+	u.erase("echo")
+
 func _enemy_action(u):
 	if living(FRIEND).is_empty():
+		return
+	if u.has("echo"):
+		_echo(u)
 		return
 	var intent = Opposition.plan(self,u)
 	if intent.pos != u.pos:
@@ -542,7 +608,9 @@ func _enemy_action(u):
 	if u.hp <= 0:
 		return
 	if intent.target >= 0:
-		_fire(u,s.units[intent.target],false)
+		var other = s.units[intent.target]
+		_fire(u,other,false)
+		_prepare_echo(u,other.pos)
 	else:
 		u.watch = 1
 		events.append({"type":"stance","id":u.id,"pos":u.pos,"label":"監視"})

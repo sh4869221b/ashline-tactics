@@ -242,6 +242,25 @@ func _survey():
 		w.snap()
 		await _shot("%02d-%s-detail" % [12+index,tag],false)
 		_press(KEY_ESCAPE)
+		if index==4:
+			# Leave the initial crew on deck until the first shell is charging.
+			# Use only the public turn command. No injected combat state.
+			for i in 3:
+				_press(KEY_SPACE)
+				if app.modal=="end":
+					_press(KEY_ENTER)
+				if app.page!="battle":
+					break
+				var sources = app.battle.echo_sources()
+				if sources.is_empty():
+					continue
+				await _shot("18-warning",false)
+				var before = app.battle.s.duplicate(true)
+				await _button("echo")
+				_check(before==app.battle.s and app.world.target_focus==app.world.location(sources[0].echo),"inspect a pending wave")
+				app.world.snap()
+				await _shot("19-echo",false)
+				break
 
 func _resave_preview():
 	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):

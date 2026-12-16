@@ -25,6 +25,7 @@ var member = 0
 var choice = 0
 var active = 0
 var pad_index = 0
+var echo_index = 0
 var busy = false
 var hovered = -1
 var target = -1
@@ -174,6 +175,7 @@ func _deploy(resume = {}):
 	_build_world(battle)
 	active = maxi(0,battle.next_ready())
 	pad_index = 0
+	echo_index = 0
 	log_open = false
 	grid = true
 	dragging = false
@@ -301,6 +303,14 @@ func choose(key):
 			_select(n,n==active)
 		elif key.begins_with("act_"):
 			_choose_action(key.get_slice("_",1))
+		elif key == "echo":
+			var sources = battle.echo_sources()
+			if not sources.is_empty():
+				var source = sources[echo_index%sources.size()]
+				world.center_on(source.echo)
+				world.target_zoom = minf(world.target_zoom,21.0)
+				echo_index += 1
+				notify("反響波　　範囲外へ移動、全遮蔽、防御、または発生源に共鳴タグ",3.7)
 		elif key == "incoming":
 			var pads = battle.incoming()
 			if not pads.is_empty():
@@ -446,6 +456,7 @@ func _enemy_phase():
 	else:
 		active = maxi(0,battle.next_ready())
 		pad_index = 0
+		echo_index = 0
 		if world.zoom < 20:
 			world.center_on(battle.s.units[active].pos)
 		audio.cue("ready")
@@ -511,6 +522,17 @@ func _play_events(list):
 				fx.ripple(dest,Desk.MINT,2.41,0.39*pace)
 				fx.flash(dest+Vector3.UP*1.05,Desk.MINT,3.65,0.54*pace)
 				await _word(event.label,event.pos,Desk.MINT,0.39*pace)
+			"telegraph":
+				fx.ripple(dest,Desk.WAVE,2.45,0.46*pace)
+				await _word(event.label,event.pos,Desk.WAVE,0.42*pace)
+			"echo":
+				if event.muted:
+					await _word("反響波を解除",event.pos,Desk.MINT,0.43*pace)
+				else:
+					audio.cue("enemy")
+					fx.flash(dest+Vector3.UP,Desk.WAVE,4.8,0.47*pace,2.35)
+					fx.ripple(dest,Desk.WAVE,event.radius,0.42*pace)
+					await _word("反響波",event.pos,Desk.WAVE,0.41*pace)
 			"arrival":
 				if not world.rigs.has(event.id):
 					world._actor(battle.s.units[event.id])
