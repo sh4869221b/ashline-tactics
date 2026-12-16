@@ -42,6 +42,17 @@ func _ready():
 	set_mix(amount,score_on)
 	music.play()
 
+func shutdown():
+	quiet = true
+	for voice in voices:
+		voice.stop()
+		voice.stream = null
+	if music:
+		music.stream_paused = false
+		music.stop()
+		music.stream = null
+	streams.clear()
+
 func set_mix(value,enabled):
 	amount = clampf(value,0.0,1.0)
 	score_on = enabled

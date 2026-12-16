@@ -29,7 +29,9 @@ func _shot(tag):
 	if not _check(img != null and img.get_width() >= 1024,tag+" frame"):
 		return
 	_check(img.save_png(folder.path_join(tag+".png")) == OK,tag+" png")
-	print("CAPTURE ",tag)
+	if OS.get_environment("ASHLINE_PRESS_SHOTS") == "1":
+		_check(img.save_jpg(folder.path_join(tag+".jpg"),0.92) == OK,tag+" jpg")
+	print("CAPTURE ",tag," ",img.get_size())
 
 func _click(pos):
 	var motion = InputEventMouseMotion.new()
@@ -65,10 +67,12 @@ func run(controller,args):
 		_resave_preview()
 		return
 	renders = "--capture" in args
+	if renders:
+		print("ASHLINE_DISPLAY ",DisplayServer.get_name().to_lower()," ",DisplayServer.window_get_size())
 	folder = OS.get_environment("ASHLINE_SCREEN_DIR")
 	if renders and folder.is_empty():
 		printerr("Set ASHLINE_SCREEN_DIR for an isolated render test")
-		app.get_tree().quit(2)
+		app.exit_game(2)
 		return
 	app.prefs.speed = 2
 	if "--rehearse" in args:
@@ -140,7 +144,7 @@ func run(controller,args):
 
 func _resave_preview():
 	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):
-		app.get_tree().quit(1)
+		app.exit_game(1)
 		return
 	var before = app.saved.duplicate(true)
 	_press(KEY_ENTER) # Resume through the title screen, which also autosaves.
@@ -152,7 +156,7 @@ func _resave_preview():
 	_check(app.archive.notice == "", "resave error")
 	if not failed:
 		print("ASHLINE_RESAVE_OK")
-	app.get_tree().quit(1 if failed else 0)
+	app.exit_game(1 if failed else 0)
 
 func _campaign():
 	var pilot = preload("res://tests/pilot.gd")
@@ -217,4 +221,4 @@ func _finish():
 			DirAccess.remove_absolute(app.archive.base+ext)
 	if not failed:
 		print("ASHLINE_CAPTURE_OK" if renders else "ASHLINE_SMOKE_OK")
-	app.get_tree().quit(1 if failed else 0)
+	app.exit_game(1 if failed else 0)

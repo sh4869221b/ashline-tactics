@@ -5,11 +5,18 @@ cd "$(dirname "$0")/.."
 mkdir -p out/screens
 export ASHLINE_SCREEN_DIR="$PWD/out/screens"
 export XDG_DATA_HOME="$PWD/out/capture-data"
+export XDG_CONFIG_HOME="$PWD/out/capture-config"
+export XDG_CACHE_HOME="$PWD/out/capture-cache"
+resolution="${ASHLINE_SIZE:-1600x900}"
 stage="$(mktemp -d "$PWD/out/test-XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 tar -xzf dist/ASHLINE-linux-x86_64.tar.gz -C "$stage"
-timeout 220 "$stage/ASHLINE/ASHLINE" --verbose --audio-driver Dummy --resolution 1600x900 -- --capture 2>&1 | tee out/capture.log
+(cd dist && sha256sum -c ASHLINE-linux-x86_64.tar.gz.sha256)
+timeout 300 "$stage/ASHLINE/ASHLINE" --verbose --audio-driver Dummy --resolution "$resolution" -- --capture 2>&1 | tee out/capture.log
 grep -q ASHLINE_CAPTURE_OK out/capture.log
+if [[ -n "${ASHLINE_EXPECT_DISPLAY:-}" ]]; then
+    grep -Fq "ASHLINE_DISPLAY $ASHLINE_EXPECT_DISPLAY " out/capture.log
+fi
 if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|SHADER ERROR):' out/capture.log; then
     exit 1
 fi

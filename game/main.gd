@@ -39,9 +39,10 @@ var rewards = []
 var dragging = false
 var prefs = {"volume":0.7,"score":true,"shadows":true,"speed":0}
 var testing = false
-var fade = 0.0
+var closing = false
 
 func _ready():
+	get_tree().auto_accept_quit = false
 	var args = OS.get_cmdline_user_args()
 	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args
 	var basename = "user://campaign"
@@ -65,6 +66,25 @@ func _ready():
 	if testing:
 		await get_tree().process_frame
 		await preload("res://tests/entry.gd").new().run(self,args)
+
+func _notification(what):
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		exit_game()
+
+func exit_game(code = 0):
+	if closing:
+		return
+	closing = true
+	if not testing and not campaign.is_empty():
+		# The model may already be settled while a final effect is visible.
+		if page == "battle" and battle and battle.s.result == "win":
+			Campaign.resolve(campaign,battle.s)
+		_save()
+	if audio and not audio.quiet:
+		audio.shutdown()
+		# A mixing callback must see the stopped streams before tree teardown.
+		await get_tree().create_timer(0.16,true,false,true).timeout
+	get_tree().quit(code)
 
 func _load_prefs():
 	var config = ConfigFile.new()
@@ -201,7 +221,7 @@ func choose(key):
 			"end": _enemy_phase()
 			"leave":
 				if _save(): _title()
-			"quit": get_tree().quit()
+			"quit": exit_game()
 			"repeat","deploy": _deploy()
 			"charge": _execute(true)
 			"promote":
@@ -472,6 +492,8 @@ func _word(label,pos,color,duration):
 	float_label = ""
 
 func _process(delta):
+	if closing:
+		return
 	toast_time = maxf(0.0,toast_time-delta)
 	if page == "battle" and not modal and not busy and not testing:
 		var dir = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
@@ -482,7 +504,7 @@ func _process(delta):
 			_update_hover(ui.mouse)
 
 func _input(event):
-	if not ui or not world:
+	if closing or not ui or not world:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		_key(event.keycode)

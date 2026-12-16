@@ -4,6 +4,18 @@
 
 **ASHLINE（灰潮線）** は Linux x86_64 向けの一人用 3D ターン制戦術ゲームです。沿岸復旧局の 8 人から 4 人を選び、浸水した 6 地区で警備機と対峙します。ゲームの言語は日本語です。オフラインで遊べます。
 
+## 試遊版の起動
+
+[GitHub Releases](https://github.com/sh4869221b/ashline-tactics/releases/tag/v0.1.0) の Assets から Linux 用の `.tar.gz` と同名の `.sha256` を同じフォルダーに保存します。ターミナルでそのフォルダーを開きます。
+
+```bash
+sha256sum -c ASHLINE-0.1.0-linux-x86_64.tar.gz.sha256
+tar -xzf ASHLINE-0.1.0-linux-x86_64.tar.gz
+./ASHLINE/ASHLINE
+```
+
+Wayland セッションではランチャーが Wayland を指定します。XWayland を使う場合は `./ASHLINE/ASHLINE --display-driver x11` と指定してください。ビルド中の変更は main ブランチにあり、試遊版に含まれる仕様は [v0.1.0 の説明](https://github.com/sh4869221b/ashline-tactics/tree/v0.1.0) で確認できます。
+
 ## 遊び方
 
 タイトルから「新しい作戦」→ 難易度 →「任務に出撃」。各隊員は 2 AP で開始します。移動先や敵機を左クリックして予測を確認し、同じ場所をもう一度クリックするか Enter で確定します。右クリックで取り消せます。
@@ -46,6 +58,12 @@ tar -xzf ASHLINE-linux-x86_64.tar.gz
 ```
 
 初回のみ [Godot 4.7.2 の公式 GitHub リリース](https://github.com/godotengine/godot/releases/tag/4.7.2-stable) から約 1.36 GB の検証済みエディタとテンプレートのアーカイブを取得します。以降は `ASHLINE_OFFLINE=1 bash tools/build.sh` で通信なしでビルドできます。ゲーム自体の実行にはネット接続も Godot のインストールも不要です。
+
+## 動作試験
+
+[Linux build and playtest](https://github.com/sh4869221b/ashline-tactics/actions/workflows/linux.yml) は新規チェックアウトから書き出し、実際のランチャー経由でプレイし、全任務の進行と [公開試遊版のセーブ互換性](tools/fixtures/v0.1.0/README.md) を検査します。検査では通常のセーブを使用しません。
+
+ビルド後は配布ファイルを展開し、X11（Xvfb）と Wayland（Weston）で画面を描画して操作を確認します。Wayland 検査専用の別マシンには Ubuntu の OS パッケージから仮想デスクトップの Weston を入れます。Weston はゲームのビルド・同梱・通常起動には不要です。GPU とデスクトップ環境に依存する挙動は実機でご確認ください。
 
 ## ライセンス
 
