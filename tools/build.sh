@@ -34,6 +34,8 @@ chmod +x "$bin/ASHLINE" "$bin/ashline.x86_64"
 cp -r LICENSE LICENSES README.md THIRD_PARTY.md "$bin/"
 run_checked smoke timeout 90 "$bin/ASHLINE" --headless -- --smoke
 grep -q 'ASHLINE_SMOKE_OK' out/smoke.log
+run_checked rehearsal timeout 150 "$bin/ASHLINE" --headless -- --rehearse --animated
+grep -q 'ASHLINE_REHEARSAL_OK' out/rehearsal.log
 archive=ASHLINE-linux-x86_64.tar.gz
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$stage" -cf - ASHLINE | gzip -n -9 > "dist/$archive.tmp"
 mv "dist/$archive.tmp" "dist/$archive"

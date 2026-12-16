@@ -68,6 +68,12 @@ func run(controller,args):
 		app.get_tree().quit(2)
 		return
 	app.prefs.speed = 2
+	if "--rehearse" in args:
+		if "--animated" in args:
+			app.prefs.speed = 1
+			Engine.time_scale = 8.0
+		await _campaign()
+		return
 	await _shot("01-title")
 	await _button("new")
 	await _button("difficulty_1")
@@ -128,6 +134,63 @@ func run(controller,args):
 		_press(KEY_F1)
 		await _shot("07-guide")
 	_finish()
+
+func _campaign():
+	var pilot = preload("res://tests/pilot.gd")
+	var data = preload("res://core/catalog.gd")
+	app.choose("new")
+	app.choose("difficulty_1")
+	for stage in data.OPS.size():
+		if not _check(app.page=="base" and app.campaign.stage==stage,"operation select "+str(stage)):
+			break
+		app.choose("deploy")
+		if not _check(app.page=="battle","deploy with no pending promotions"):
+			break
+		var commands = 0
+		while app.page=="battle" and commands < 220:
+			commands += 1
+			var cmd = pilot.choose(app.battle)
+			if cmd[1]=="end":
+				_press(KEY_SPACE)
+				if app.modal == "end":
+					_press(KEY_ENTER)
+				while app.busy:
+					await app.get_tree().process_frame
+				continue
+			var who = cmd[0]
+			_press(KEY_1+who)
+			var keys = {"move":KEY_M,"pulse":KEY_F,"charge":KEY_B,"skill":KEY_R,"interact":KEY_C,"watch":KEY_O,"brace":KEY_V}
+			_press(keys[cmd[1]])
+			if app.target < 0:
+				app._click_cell(cmd[2])
+			if not _check(app.target>=0,"forecast "+str(cmd)):
+				break
+			_press(KEY_ENTER)
+			if app.modal=="charge":
+				_press(KEY_ENTER)
+			if app.busy:
+				while app.busy:
+					await app.get_tree().process_frame
+		if not _check(app.page=="result" and app.battle.s.result=="win","playable result "+str(stage)):
+			break
+		print("FIELD TEST ",stage+1,"  commands=",commands,"  turns=",app.battle.s.round)
+		_press(KEY_ENTER)
+		for id in app.campaign.squad:
+			var m = app.campaign.roster[id]
+			if data.ready_for_promotion(m):
+				app.choose("person_"+str(id))
+				app.choose("promote_"+str((m.role+m.perks.size())%2))
+				_press(KEY_ENTER)
+		var expected = app.campaign.duplicate(true)
+		app.choose("home")
+		app.choose("resume")
+		if not _check(app.campaign==expected,"deployment and promotion after restart"):
+			break
+	_check(app.campaign.get("completed",false),"final campaign completion")
+	if not failed:
+		print("ASHLINE_REHEARSAL_OK")
+	_finish()
+
 
 func _finish():
 	for ext in [".json",".bak",".new"]:

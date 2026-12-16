@@ -101,15 +101,31 @@ func _en(value,x,y,pt = 18,col = DIM,w = -1.0,align = 0):
 	_txt(value,x,y,pt,col,w,align,HEAD)
 
 func _para(value,x,y,w,pt = 18,col = SOFT,line_height = 29):
+	# Keep punctuation with the preceding character and avoid splitting values.
+	var lines = []
 	var line = ""
-	for ch in str(value):
-		if ch == "\n" or JP.get_string_size(line+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > w:
-			_txt(line,x,y,pt,col)
-			y += line_height
+	var rest = str(value)
+	while not rest.is_empty():
+		var ch = rest[0]
+		rest = rest.substr(1)
+		if ch == "\n":
+			lines.append(line)
 			line = ""
-		if ch != "\n":
-			line += ch
-	_txt(line,x,y,pt,col)
+			continue
+		var wrap = JP.get_string_size(line+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > w-pt*0.4
+		if wrap and not ch in "、。！？）」』】":
+			var carry = ""
+			while line.length() > 1 and (line[-1] in "（「『【−＋" or (line[-1].is_valid_int() and ch.is_valid_int())):
+				carry = line[-1]+carry
+				line = line.left(-1)
+			lines.append(line.strip_edges())
+			line = carry
+		line += ch
+	lines.append(line.strip_edges())
+	for i in lines.size():
+		_txt(lines[i],x,y,pt,col,w+pt*0.65)
+		if i != lines.size()-1:
+			y += line_height
 	return y+line_height
 
 func _hit(key,x,y,w,h,tip = "",enabled = true):
@@ -197,11 +213,9 @@ func _bar(x,y,w,h,current,maximum,col):
 	_rect(x,y,w*clampf(float(current)/maxi(1,maximum),0,1),h,col)
 
 func _shade(left,right,opacity):
-	var steps = 60
-	for i in steps:
-		var t = float(i)/(steps-1)
-		var a = opacity*(1.0-smoothstep(0.0,1.0,t))
-		_rect(lerpf(left,right,t),0,(right-left)/steps+1.0,screen_h,Color(BLACK,a))
+	var a = Color(BLACK,opacity)
+	var b = Color(BLACK,0.0)
+	draw_polygon(PackedVector2Array([Vector2(left,0),Vector2(right,0),Vector2(right,screen_h),Vector2(left,screen_h)]),PackedColorArray([a,b,b,a]))
 
 func _title():
 	var x = margin_x+97
@@ -262,7 +276,7 @@ func _base():
 	_en("OP. %02d   /   %s" % [c.stage+1,op.tag],x+29,y+155,25,GOLD)
 	_txt(op.place,x+297,y+160,16,DIM,244,2)
 	_txt(op.name,x+27,y+199,40)
-	_para(op.brief,x+29,y+275,510,20,SOFT,35)
+	_para(op.brief,x+29,y+266,492,19,SOFT,32)
 	_rect(x+29,y+404,510,1,EDGE)
 	_en("PRIMARY OBJECTIVE",x+29,y+430,18,MINT)
 	_para(op.order,x+29,y+457,510,22,WHITE,35)
@@ -277,7 +291,7 @@ func _base():
 		_txt("再出撃　%d 回" % c.contracts,x+378,y+779,18,GOLD)
 		_txt("全任務完了。育成を引き継いで好きな地区へ。",x,y+842,16,SOFT)
 	else:
-		_txt("隊員を選択して詳細を表示。控えを選ぶと交代できます。",x,y+769,17,SOFT,570)
+		_txt("出撃枠、控えの順に選び、交代ボタンで入れ替え。",x,y+769,17,SOFT,570)
 		_txt("自動保存　　昇進は任務間に選択できます。",x,y+815,16,DIM)
 	_en("DEPLOYED     /     04",dx,y+128,21,MINT)
 	_txt("出撃班",dx+171,y+130,17,SOFT)
@@ -508,7 +522,7 @@ func _board():
 					for vertex in trail:
 						draw_circle(vertex,3.3,GOLD)
 				_cover_edges(cell)
-			if app.action == "pulse" and value.get("target",-1) >= 0:
+			if value.has("chance") and value.get("target",-1) >= 0:
 				var start = world.screen(active.pos,1.23)
 				var end = world.screen(value.pos,1.23)
 				var block = value.get("blocker",-1)
@@ -526,7 +540,8 @@ func _board():
 				draw_circle(at,18,INK)
 				_shield(at,11,MINT,grade==2)
 	for unit in s.units:
-		if unit.hp <= 0:
+		# A newly announced reinforcement has no rig until its arrival event.
+		if unit.hp <= 0 or not world.rigs.has(unit.id):
 			continue
 		var pt = world.cam.unproject_position(world.rigs[unit.id].position + Vector3.UP*(2.18 if unit.team==0 else 1.75))
 		if pt.x < -40 or pt.x > screen_w+40 or pt.y<0 or pt.y>screen_h:
@@ -704,7 +719,7 @@ func _forecast(y):
 					threats += 1
 					safe += int(Board.cover(b.s.cells,k,enemy.pos)>0)
 			text += "　　敵射程 %d 機  ／  遮蔽有効 %d 機" % [threats,safe]
-		elif action == "pulse":
+		elif action == "pulse" or p.has("chance"):
 			var foe = b.s.units[p.target]
 			text = "%s  耐久 %d　／　%s　／　命中 %d%%　　威力 %d" % [foe.name,foe.hp,["露出","半遮蔽","全遮蔽"][p.cover],p.chance,p.damage]
 			col = GOLD
@@ -734,8 +749,8 @@ func _forecast(y):
 	else:
 		_txt(text,x+14,y-54,17,col,834,1)
 	if selected:
-		_rect(x+468,y-101,394,32,FADE)
-		_txt("同じマスでも実行　／　右クリックで取消",x+478,y-98,15,DIM,375,2)
+		_rect(x+870,y-65,226,51,FADE)
+		_txt("右クリックで取消",x+882,y-54,17,SOFT,202,1)
 	if b.site_near(u)>=0:
 		_rect(24,y-64,230,48,FADE)
 		_txt("C　"+b.action_name(u,"interact")+"できます",38,y-54,17,MINT)

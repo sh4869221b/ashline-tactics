@@ -233,9 +233,9 @@ func set_cut(on):
 
 func home():
 	mode = "battle"
-	target_focus = Vector3(0,0.0,1.08)
+	target_focus = Vector3(0,0.0,3.16)
 	target_yaw = deg_to_rad(18.0)
-	target_zoom = 33.8
+	target_zoom = 34.1
 	pitch = deg_to_rad(53.5)
 	cam.fov = 31.0
 	cam.near = 0.25

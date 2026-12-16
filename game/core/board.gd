@@ -185,10 +185,12 @@ func rect(x,z,w,d,kind,level = -1):
 				cell.level = level
 
 func house(x,z,w,d,doors):
+	var floor_level = cells[at(x+w/2,z+d/2)].level
 	for j in range(d):
 		for i in range(w):
 			var cell = cells[at(x+i,z+j)]
 			cell.inside = true
+			cell.level = floor_level
 			if (i == 0 or j == 0 or i == w-1 or j == d-1) and not [i,j] in doors:
 				cell.kind = "wall"
 				cell.axis = 0 if j == 0 or j == d-1 else 1

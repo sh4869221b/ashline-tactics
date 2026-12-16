@@ -451,7 +451,12 @@ func _play_events(list):
 				fx.ripple(dest,Desk.MINT,2.41,0.39*pace)
 				fx.flash(dest+Vector3.UP*1.05,Desk.MINT,3.65,0.54*pace)
 				await _word(event.label,event.pos,Desk.MINT,0.39*pace)
-			"stance","arrival":
+			"arrival":
+				if not world.rigs.has(event.id):
+					world._actor(battle.s.units[event.id])
+				fx.ripple(dest,Desk.RED,1.42,0.36*pace)
+				await _word(event.label,event.pos,tint,0.46*pace)
+			"stance":
 				await _word(event.label,event.pos,tint,0.24*pace)
 
 func _word(label,pos,color,duration):
