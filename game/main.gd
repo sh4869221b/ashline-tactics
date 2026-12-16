@@ -43,8 +43,13 @@ var fade = 0.0
 
 func _ready():
 	var args = OS.get_cmdline_user_args()
-	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args
-	archive = Book.new(("user://qa-"+str(OS.get_process_id())) if testing else "user://campaign")
+	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args
+	var basename = "user://campaign"
+	if "--verify-preview" in args:
+		basename = "user://qa-v010"
+	elif testing:
+		basename = "user://qa-"+str(OS.get_process_id())
+	archive = Book.new(basename)
 	if not testing:
 		_load_prefs()
 	audio = Sound.new()

@@ -61,6 +61,9 @@ func _button(key):
 
 func run(controller,args):
 	app = controller
+	if "--verify-preview" in args:
+		_resave_preview()
+		return
 	renders = "--capture" in args
 	folder = OS.get_environment("ASHLINE_SCREEN_DIR")
 	if renders and folder.is_empty():
@@ -134,6 +137,22 @@ func run(controller,args):
 		_press(KEY_F1)
 		await _shot("07-guide")
 	_finish()
+
+func _resave_preview():
+	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):
+		app.get_tree().quit(1)
+		return
+	var before = app.saved.duplicate(true)
+	_press(KEY_ENTER) # Resume through the title screen, which also autosaves.
+	var deployed = not before.battle.is_empty()
+	_check(app.page == ("battle" if deployed else "base"),"restored scene")
+	_check(app.campaign == before.campaign,"roster, squad, skills, campaign")
+	if deployed and app.battle:
+		_check(app.battle.s == before.battle,"restored field state")
+	_check(app.archive.notice == "", "resave error")
+	if not failed:
+		print("ASHLINE_RESAVE_OK")
+	app.get_tree().quit(1 if failed else 0)
 
 func _campaign():
 	var pilot = preload("res://tests/pilot.gd")
