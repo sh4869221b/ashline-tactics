@@ -7,6 +7,7 @@ var app
 var renders = false
 var failed = false
 var folder = ""
+var comparison_camera = {}
 
 func _check(condition,what):
 	if not condition:
@@ -19,7 +20,9 @@ func _frame():
 	if renders:
 		await RenderingServer.frame_post_draw
 
-func _shot(tag,lossless = true):
+# Keep development frames in memory. For the release build keep exactly
+# two unedited renderings of the same view on the primary display job.
+func _render_check(tag):
 	if not renders:
 		return
 	app.toast_time = 0.0
@@ -28,11 +31,40 @@ func _shot(tag,lossless = true):
 	var img = app.get_viewport().get_texture().get_image()
 	if not _check(img != null and img.get_width() >= 1024,tag+" frame"):
 		return
-	if lossless:
-		_check(img.save_png(folder.path_join(tag+".png")) == OK,tag+" png")
-	if OS.get_environment("ASHLINE_PRESS_SHOTS") == "1":
-		_check(img.save_jpg(folder.path_join(tag+".jpg"),0.92) == OK,tag+" jpg")
-	print("CAPTURE ",tag," ",img.get_size())
+	var darkest = 1.0
+	var brightest = 0.0
+	for y in range(9,img.get_height(),22):
+		for x in range(11,img.get_width(),23):
+			var value = img.get_pixel(x,y).get_luminance()
+			darkest = minf(darkest,value)
+			brightest = maxf(brightest,value)
+	_check(brightest-darkest>0.14,tag+" nonblank frame")
+	if app.modal=="growth":
+		_studio_test()
+	var version = str(ProjectSettings.get_setting("application/config/version",""))
+	if version=="1.0.0" and OS.get_environment("ASHLINE_PRESS_SHOTS")=="1" and tag in ["40-cover","41-open"]:
+		_check(img.save_png(folder.path_join(tag+".png"))==OK,tag+" png")
+	print("FRAME_OK ",tag," ",img.get_size())
+
+func _studio_test():
+	var suit = app.showcase.get_texture().get_image()
+	if not _check(suit!=null and not suit.is_empty(),"live suit viewport"):
+		return
+	var occupied = 0
+	var bright = 0
+	var total = 0
+	for y in range(4,suit.get_height(),7):
+		for x in range(3,suit.get_width(),7):
+			var value = suit.get_pixel(x,y)
+			total += 1
+			if value.a>0.6:
+				occupied += 1
+				bright += int(value.get_luminance()>0.25)
+	_check(occupied>total*0.1 and occupied<total*0.91,"visible suit and clear backing")
+	_check(bright>total*0.01,"three-dimensional suit is lit")
+	var bounds = suit.get_used_rect()
+	_check(bounds.position.y>0,"whole helmet inside the portrait")
+	print("STUDIO_CHECK member=",app.member," visible=",int(occupied*100.0/total),"% lit=",int(bright*100.0/total),"%")
 
 func _click(pos):
 	var motion = InputEventMouseMotion.new()
@@ -83,7 +115,7 @@ func run(controller,args):
 		await _campaign()
 		return
 	var original_dock = app.world.docks.get_instance_id()
-	await _shot("01-title")
+	await _render_check("01-title")
 	await _button("settings")
 	await _button("weather")
 	_check(not app.world.atmosphere.visible,"disable rain and mist")
@@ -104,7 +136,7 @@ func run(controller,args):
 	if renders:
 		await _frame()
 		_check(app.ui.center_of("promote_0").x<0,"locked paths have no active hit target")
-		await _shot("37-reserve",false)
+		await _render_check("37-reserve")
 	var original_angle = app.showcase.aim
 	await _button("spin_left")
 	_check(not is_equal_approx(app.showcase.aim,original_angle),"rotate suit with button")
@@ -119,14 +151,14 @@ func run(controller,args):
 	_check(app.campaign.squad[0]==4,"reserve active")
 	await _button("person_0")
 	await _button("swap")
-	await _shot("02-operations")
+	await _render_check("02-operations")
 	await _button("deploy")
 	if not _check(app.page=="battle","deployment"):
 		_finish()
 		return
 	_check(original_dock == app.world.docks.get_instance_id(),"reuse terrain from the same district")
 	var original_rig = app.world.rigs[3].get_instance_id()
-	await _shot("03-district")
+	await _render_check("03-district")
 	var unchanged = app.battle.s.duplicate(true)
 	_press(KEY_N)
 	_check(app.route_on and not app.course.is_empty(),"plot next mission objective")
@@ -150,7 +182,7 @@ func run(controller,args):
 			printerr("Route selection: ",app.target," ",app.hovered," ",app.action)
 			_finish()
 			return
-		await _shot("08-route")
+		await _render_check("08-route")
 		_press(KEY_ESCAPE)
 		_press(KEY_3)
 		_press(KEY_F)
@@ -159,8 +191,9 @@ func run(controller,args):
 			printerr("Pulse selection: ",app.target," ",app.hovered," ",app.action)
 			_finish()
 			return
-		await _shot("09-pulse")
+		await _render_check("09-pulse")
 		_press(KEY_ESCAPE)
+	await _cover_change(false)
 	_press(KEY_4)
 	_press(KEY_B)
 	var target = Board.at(7,8)
@@ -169,7 +202,7 @@ func run(controller,args):
 	else:
 		app._click_cell(target)
 	_check(app.target==target and app.action=="charge","forecast")
-	await _shot("04-breach")
+	await _render_check("04-breach")
 	if renders:
 		var model = app.battle.s.duplicate(true)
 		var old_focus = app.world.target_focus
@@ -177,7 +210,7 @@ func run(controller,args):
 		_press(KEY_SPACE)
 		_press(KEY_ENTER)
 		_check(not app.ui.visible and model == app.battle.s,"inspection cannot spend actions")
-		await _shot("10-operator")
+		await _render_check("10-operator")
 		_press(KEY_ESCAPE)
 		_check(app.ui.visible and old_focus == app.world.target_focus and app.target == target,"pending breach survives inspection")
 		await _frame()
@@ -186,7 +219,8 @@ func run(controller,args):
 	else:
 		_press(KEY_ENTER)
 	_check(app.battle.s.cells[target].kind=="rubble","breach resolved")
-	await _shot("05-aftermath")
+	await _render_check("05-aftermath")
+	await _cover_change(true)
 	_press(KEY_ESCAPE)
 	await _button("leave")
 	await _button("confirm")
@@ -217,9 +251,9 @@ func run(controller,args):
 		app.world.target_focus = app.world.location(Board.at(7,9))
 		app.world.pitch = 0.71
 		app.world.snap()
-		await _shot("06-close")
+		await _render_check("06-close")
 		_press(KEY_F1)
-		await _shot("07-guide")
+		await _render_check("07-guide")
 		_press(KEY_ESCAPE)
 	await _retry()
 	var press = renders and OS.get_environment("ASHLINE_PRESS_SHOTS") == "1"
@@ -232,6 +266,41 @@ func run(controller,args):
 	if press and not failed:
 		await _survey()
 	_finish()
+
+# One route, one viewpoint, one change to the field. Exercise the UI before
+# and after the real breach instead of rendering a synthetic comparison.
+func _cover_change(after):
+	var b = app.battle
+	var w = app.world
+	var active = app.active
+	var state = b.s.duplicate(true)
+	var spot = Board.at(7,9)
+	_press(KEY_1)
+	w.target_focus = w.location(spot)+Vector3(0.78,0.29,-0.94)
+	w.target_zoom = 21.8
+	w.target_yaw = deg_to_rad(18.0)
+	w.pitch = deg_to_rad(53.5)
+	w.snap()
+	if renders:
+		await _frame()
+		_click(w.screen(spot))
+	else:
+		app._click_cell(spot)
+	var p = app.prediction
+	if _check(app.target==spot and p.has("exposure"),"matched route preview"):
+		var view = {"transform":w.cam.global_transform,"lens":w.cam.fov,"cell":spot,"operator":app.active}
+		if after:
+			_check(comparison_camera==view,"fixed camera and operator across breach")
+		else:
+			comparison_camera = view
+		_check(p.exposure.cover==([1,0,0] if after else [0,0,1]),"full cover becomes direct exposure")
+		_check(b.preview(0,"move",Board.at(7,8)).legal==after,"newly opened route through rubble")
+		_check(b.s==state,"comparing a move never spends AP or changes the field")
+		await _render_check("41-open" if after else "40-cover")
+		print("ROUTE_COMPARISON ",p.exposure.cover," x7 y9 after=",after)
+	if app.target>=0: _press(KEY_ESCAPE)
+	_press(KEY_1+active)
+	w.home()
 
 func _breach_on_camera(target):
 	var w = app.world
@@ -256,7 +325,7 @@ func _breach_on_camera(target):
 		while not app.fx.fragments.is_empty() and app.fx.fragments.front().age<0.075 and elapsed<4.0:
 			await _frame()
 			elapsed += app.get_process_delta_time()
-		await _shot("34-collapse",false)
+		await _render_check("34-collapse")
 	Engine.time_scale = 2.0
 	while (app.busy or not app.fx.fragments.is_empty()) and elapsed-contact<4.0:
 		await _frame()
@@ -268,7 +337,7 @@ func _breach_on_camera(target):
 	w.target_zoom = 6.14
 	w.pitch = 0.621
 	w.snap()
-	await _shot("35-breach",false)
+	await _render_check("35-breach")
 	app.prefs.speed = 2
 	app.ui.visible = true
 	w.home()
@@ -286,7 +355,7 @@ func _retry():
 	if not _check(app.page=="result" and app.battle.s.result=="loss","failure through the launcher"):
 		return
 	_check(app.campaign==before and app.rewards.is_empty(),"failure awards nothing")
-	await _shot("20-loss",false)
+	await _render_check("20-loss")
 	await _button("retry")
 	_check(app.page=="battle" and app.battle.s.round==1,"retry from first turn")
 	_check(app.battle.s.destroyed==0 and app.campaign==before,"restore cover and same crew")
@@ -301,7 +370,7 @@ func _profiles():
 	_press(KEY_ESCAPE)
 	_check(app.archive.read_save()==original,"cancel replacement")
 	await _button("profiles")
-	await _shot("29-profiles",false)
+	await _render_check("29-profiles")
 	await _button("copy_1")
 	_check(app.prefs.profile==1 and app.saved==original,"copy to the selected empty slot")
 	await _button("new")
@@ -327,25 +396,25 @@ func _first_promotion():
 	if not _check(app.page=="result" and app.battle.s.result=="win","successful retry"):
 		return
 	_check(app.campaign.sorties==1 and app.campaign.stage==1 and app.campaign.record.size()==1,"settled exactly once")
-	await _shot("26-result",false)
+	await _render_check("26-result")
 	await _button("base")
 	await _button("person_0")
-	await _shot("27-rank",false)
+	await _render_check("27-rank")
 	await _button("growth")
 	_press(KEY_LEFT)
 	_check(app.member==7,"wrap through reserves")
 	await _button("next_member")
 	_check(app.member==0 and app.slot==0,"wrap back to active member")
-	await _shot("38-growth",false)
+	await _render_check("38-growth")
 	await _button("promote_0")
 	_check(app.modal=="promote","confirm a branch")
 	_press(KEY_ESCAPE)
 	_check(app.modal=="growth" and app.campaign.roster[0].perks.is_empty(),"cancel first branch")
 	await _button("promote_1")
-	await _shot("28-branch",false)
+	await _render_check("28-branch")
 	await _button("confirm")
 	_check(app.modal=="growth" and app.campaign.roster[0].perks==[1] and app.showcase.model.grade==1,"commit second branch")
-	await _shot("39-qualified",false)
+	await _render_check("39-qualified")
 	await _button("close")
 	_check(not app.modal and not app.showcase,"dismiss dossier")
 	await _button("home")
@@ -366,13 +435,13 @@ func _harbor():
 	w.target_zoom = 9.4
 	w.pitch = 0.59
 	w.snap()
-	await _shot("11-launch",false)
+	await _render_check("11-launch")
 	w.target_focus = Vector3(8.61,-0.1,-16.0)
 	w.target_yaw = 1.93
 	w.target_zoom = 15.83
 	w.pitch = 0.43
 	w.snap()
-	await _shot("12-waterfront",false)
+	await _render_check("12-waterfront")
 	_press(KEY_ESCAPE)
 
 func _survey():
@@ -386,10 +455,10 @@ func _survey():
 		_check(app.world.docks.get_instance_id()!=old_dock,"different district replaces the quay")
 		await _frame()
 		var tag = app.Data.OPS[index].weather
-		await _shot("%02d-%s" % [12+index,tag],false)
+		await _render_check("%02d-%s" % [12+index,tag])
 		if index==3:
 			_press(KEY_N)
-			await _shot("36-course",false)
+			await _render_check("36-course")
 			_press(KEY_N)
 		if index==2:
 			var before = app.battle.s.duplicate(true)
@@ -406,13 +475,13 @@ func _survey():
 		w.target_zoom = 16.2
 		w.pitch = 0.54
 		w.snap()
-		await _shot("%02d-%s-detail" % [12+index,tag],false)
+		await _render_check("%02d-%s-detail" % [12+index,tag])
 		w.target_focus = w.location(app.battle.s.sites[0])+Vector3.UP*0.94
 		w.target_yaw = 0.43 if index!=1 else 0.81
 		w.target_zoom = 4.16
 		w.pitch = 0.51
 		w.snap()
-		await _shot("%02d-objective" % [20+index],false)
+		await _render_check("%02d-objective" % [20+index])
 		for u in app.battle.living(1):
 			if inspected.has(u.role) or index!=[1,3,4,5][u.role]:
 				continue
@@ -423,7 +492,7 @@ func _survey():
 			w.target_zoom = [2.46,2.19,2.67,2.78][u.role]
 			w.pitch = 0.32
 			w.snap()
-			await _shot("%02d-%s" % [30+u.role,app.Data.FOES[u.role].tag.to_lower()],false)
+			await _render_check("%02d-%s" % [30+u.role,app.Data.FOES[u.role].tag.to_lower()])
 		_press(KEY_ESCAPE)
 		if index==1:
 			# Leave the initial crew on deck until the first shell is charging.
@@ -437,12 +506,12 @@ func _survey():
 				var sources = app.battle.echo_sources()
 				if sources.is_empty():
 					continue
-				await _shot("18-warning",false)
+				await _render_check("18-warning")
 				var before = app.battle.s.duplicate(true)
 				await _button("echo")
 				_check(before==app.battle.s and app.world.target_focus==app.world.location(sources[0].echo),"inspect a pending wave")
 				app.world.snap()
-				await _shot("19-echo",false)
+				await _render_check("19-echo")
 				break
 	_check(inspected.size()==4,"all fleet models in their districts")
 

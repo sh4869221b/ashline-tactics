@@ -22,4 +22,10 @@ fi
 if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|SHADER ERROR|Leaked instance):' out/capture.log; then
     exit 1
 fi
-ls -l out/screens/*.png
+grep -Fq 'ROUTE_COMPARISON [0, 0, 1] x7 y9 after=false' out/capture.log
+grep -Fq 'ROUTE_COMPARISON [1, 0, 0] x7 y9 after=true' out/capture.log
+grep -q STUDIO_CHECK out/capture.log
+if [[ "${ASHLINE_PRESS_SHOTS:-}" == 1 ]] && grep -Fxq 'config/version="1.0.0"' game/project.godot; then
+    test -s out/screens/40-cover.png
+    test -s out/screens/41-open.png
+fi
