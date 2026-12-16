@@ -63,7 +63,7 @@ func _ready():
 	get_tree().auto_accept_quit = false
 	Input.joy_connection_changed.connect(pad.disconnected)
 	var args = OS.get_cmdline_user_args()
-	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args
+	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args or "--verify-renderer" in args
 	if "--verify-preview" in args:
 		profile_root = "user://qa-v010"
 	elif testing:
@@ -81,9 +81,34 @@ func _ready():
 	ui.install(self)
 	get_window().min_size = Vector2i(1024,576)
 	_title()
+	_apply_upscaling()
+	if "--verify-renderer" in args:
+		await RenderingServer.frame_post_draw
+		var actual = RenderingServer.get_current_rendering_method()
+		var vp = get_viewport()
+		print("ASHLINE_RENDERER ",actual," ",RenderingServer.get_current_rendering_driver_name(),
+			" ",DisplayServer.get_name().to_lower()," ", vp.scaling_3d_mode," ",vp.scaling_3d_scale)
+		exit_game()
+		return
 	if testing:
 		await get_tree().process_frame
 		await preload("res://tests/entry.gd").new().run(self,args)
+
+func _apply_upscaling():
+	var preset = OS.get_environment("ASHLINE_FSR2").strip_edges()
+	if preset in ["","off"]:
+		return
+	var scales = {"quality":0.667,"balanced":0.588,"performance":0.5}
+	if not scales.has(preset):
+		notify("FSR2：プリセット名が不明です。無効で起動しました。",6.0)
+		return
+	if RenderingServer.get_current_rendering_method()!="forward_plus" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
+		notify("FSR2：Vulkanを利用できないため無効です。",6.0)
+		return
+	var vp = get_viewport()
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	vp.scaling_3d_scale = scales[preset]
+	notify("FSR2：" + {"quality":"画質","balanced":"バランス","performance":"性能"}[preset],6.0)
 
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
