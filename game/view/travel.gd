@@ -10,9 +10,13 @@ const BLEND = 0.16
 var segments = []
 var seconds = 0.0
 var machine = false
+var surface = []
+var slip = false
 var start_angle = 0.0
 
-func build(points,silent,is_machine,angle):
+func build(points,silent,is_machine,angle,ground = []):
+	surface = ground
+	slip = silent
 	machine = is_machine
 	start_angle = angle
 	var count = points.size()-1
@@ -82,7 +86,10 @@ func sample(time):
 	# Blend a planted start into the stride. At both ends of a segment
 	# gait is periodic, including the shorter strides on the staircase.
 	state.phase = phase*TAU
-	state.cadence = (seg.index+t)*2.0
+	state.cadence = seg.index*6.0+phase*2.0
+	state.footfall = "steel" if seg.slope else "step"
+	if not seg.slope and surface and surface[seg.index+int(t>=0.5)]=="rubble":
+		state.footfall = "grit"
 	state.amount = smoothstep(0.0,0.18,minf(seg.index+t,segments.size()-seg.index-t))
 	var heading = state.heading
 	var yaw = atan2(-heading.x,-heading.z)

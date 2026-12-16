@@ -117,6 +117,19 @@ func run(controller,args):
 	var original_dock = app.world.docks.get_instance_id()
 	await _render_check("01-title")
 	await _button("settings")
+	await _button("score")
+	_check(not app.prefs.score and not app.audio.target.x and app.audio.target.z,"music toggles independently")
+	await _button("ambient")
+	_check(not app.prefs.ambient and app.audio.target==Vector4.ZERO,"disable both loops")
+	await _button("score")
+	_check(app.prefs.score and app.audio.target.x and not app.audio.target.z,"keep score")
+	await _button("ambient")
+	_check(app.prefs.ambient and app.audio.target.x and app.audio.target.z,"restore harbour")
+	var volume = app.prefs.volume
+	await _button("vol_down")
+	_check(app.audio.amount<volume,"quieter master mix")
+	await _button("vol_up")
+	_check(is_equal_approx(volume,app.audio.amount),"restore master mix")
 	await _button("follow")
 	_check(not app.prefs.follow,"disable event camera")
 	await _button("follow")
@@ -719,6 +732,16 @@ func _campaign():
 
 
 func _finish():
+	if renders and not failed:
+		var layers = app.audio.layers
+		if _check(layers.size()==4,"four live stereo layers"):
+			for p in layers: _check(p.playing and p.stream.stereo,"loop still playing")
+			var phase = []
+			AudioServer.lock()
+			for i in 2: phase.append(layers[i].get_playback_position())
+			AudioServer.unlock()
+			_check(absf(phase[0]-phase[1])<0.002,"music layers in phase")
+			print("ASHLINE_AUDIO_OK layers=",layers.size()," phase=",phase)
 	if app.profile_root.begins_with("user://qa-"):
 		for i in app.PROFILE_COUNT:
 			var book = app._book(i)

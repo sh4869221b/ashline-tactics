@@ -428,7 +428,7 @@ func _modal():
 		app.manual.draw(self,app)
 		return
 	var w = 848 if app.modal=="profiles" else 704
-	var h = {"promote":420,"profiles":651,"settings":676,"new":530,"pause":530}.get(app.modal,340)
+	var h = {"promote":420,"profiles":651,"settings":746,"new":530,"pause":530}.get(app.modal,340)
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
@@ -456,9 +456,9 @@ func _modal():
 				_txt(["耐久と制限時間に余裕。初めての作戦向け。","通常の防衛網。地形を活かして攻略。","強化された警備機。熟練者向け。"][j],x+176,row+24,17,SOFT,w-237)
 		"settings":
 			var opt = app.prefs
-			var labels = ["音量　%d%%" % roundi(opt.volume*100),"環境音楽","演出速度","行動にカメラを追従","影の描画","雨と海霧","全画面"]
-			var keys = ["volume","score","speed","follow","shadows","weather","window"]
-			var values = ["調整","オン" if opt.score else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.follow else "オフ","オン" if opt.shadows else "オフ","オン" if opt.weather else "オフ","切り替え"]
+			var labels = ["音量　%d%%" % roundi(opt.volume*100),"音楽","波と雨の音","演出速度","行動にカメラを追従","影の描画","雨と海霧","全画面"]
+			var keys = ["volume","score","ambient","speed","follow","shadows","weather","window"]
+			var values = ["調整","オン" if opt.score else "オフ","オン" if opt.ambient else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.follow else "オフ","オン" if opt.shadows else "オフ","オン" if opt.weather else "オフ","切り替え"]
 			for j in keys.size():
 				var yy = y+118+j*70
 				_txt(labels[j],x+42,yy+10,20)

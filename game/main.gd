@@ -53,7 +53,7 @@ var float_color = Color.WHITE
 var rewards = []
 var dragging = false
 var view_backup = {}
-var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"follow":true,"speed":0,"profile":0}
+var prefs = {"volume":0.7,"score":true,"ambient":true,"shadows":true,"weather":true,"follow":true,"speed":0,"profile":0}
 var testing = false
 var closing = false
 
@@ -70,7 +70,7 @@ func _ready():
 	archive = _book(prefs.profile)
 	audio = Sound.new()
 	add_child(audio)
-	audio.set_mix(prefs.volume,prefs.score)
+	audio.set_mix(prefs.volume,prefs.score,prefs.ambient)
 	var layer = CanvasLayer.new()
 	add_child(layer)
 	ui = Desk.new()
@@ -113,7 +113,7 @@ func _load_prefs():
 	prefs.volume = clampf(prefs.volume,0,1)
 
 func _store_prefs():
-	audio.set_mix(prefs.volume,prefs.score)
+	audio.set_mix(prefs.volume,prefs.score,prefs.ambient)
 	if world:
 		world.sun.shadow_enabled = prefs.shadows
 		world.atmosphere.visible = prefs.weather
@@ -416,8 +416,9 @@ func choose(key):
 	if key in ["guide","settings","pause","new","quit","leave","repeat"]:
 		modal = key
 		return
-	if key in ["score","vol_down","vol_up","speed","shadows","weather","follow","window"]:
+	if key in ["score","ambient","vol_down","vol_up","speed","shadows","weather","follow","window"]:
 		match key:
+			"ambient": prefs.ambient = not prefs.ambient
 			"score": prefs.score = not prefs.score
 			"vol_down": prefs.volume = maxf(0.0,prefs.volume-0.1)
 			"vol_up": prefs.volume = minf(1.0,prefs.volume+0.1)
@@ -690,10 +691,12 @@ func _play_events(list):
 		match event.type:
 			"move":
 				var points = [world.location(event.start)]
+				var ground = [battle.s.cells[event.start].kind]
 				for cell in event.path:
 					points.append(world.location(cell))
+					ground.append(battle.s.cells[cell].kind)
 				var path = preload("res://view/travel.gd").new()
-				path.build(points,event.silent,rig.team==1,rig.rotation.y)
+				path.build(points,event.silent,rig.team==1,rig.rotation.y,ground)
 				var tween = create_tween()
 				playback.motion_tween = tween
 				tween.tween_method(rig.advance.bind(path,audio),0.0,path.seconds,path.seconds*pace)
@@ -704,7 +707,7 @@ func _play_events(list):
 				rig.look_at_world(dest)
 				rig.windup = 1.0
 				await get_tree().create_timer(0.12*pace).timeout
-				audio.cue("fire")
+				audio.cue_at("fire",world.cam,rig.position)
 				var impact = dest+Vector3.UP*(1.02 if event.hit else 2.6)
 				fx.ray(rig.position+Vector3.UP*1.24,impact,tint,0.16*pace)
 				if not event.hit:
@@ -716,7 +719,7 @@ func _play_events(list):
 				rig.windup = 1.0
 				fx.lob(rig.position+Vector3.UP*1.34,dest+Vector3.UP*0.6,Desk.GOLD,0.475*pace)
 				await get_tree().create_timer(0.476*pace).timeout
-				audio.cue("burst")
+				audio.cue_at("burst",world.cam,dest)
 				fx.flash(dest+Vector3.UP*1.65,Desk.GOLD,8.7,0.51*pace,7.0)
 				fx.ripple(dest,Desk.GOLD,3.45,0.33*pace)
 				for k in event.broken:
@@ -728,24 +731,25 @@ func _play_events(list):
 			"hurt":
 				rig.impact = 1.0
 				rig.disabled = event.down
-				audio.cue("hit")
+				audio.cue_at("hit",world.cam,dest)
 				var label = "−%d" % event.amount
 				if event.down: label += "　停止"
 				if event.shield and not event.amount: label = "障壁"
 				await _word(label,event.pos,Desk.RED if event.amount else Desk.MINT,0.36*pace)
 			"support":
-				audio.cue("support")
+				audio.cue_at("support",world.cam,dest)
 				fx.ripple(dest,Desk.MINT,2.41,0.39*pace)
 				fx.flash(dest+Vector3.UP*1.05,Desk.MINT,3.65,0.54*pace)
 				await _word(event.label,event.pos,Desk.MINT,0.39*pace)
 			"telegraph":
+				audio.cue_at("echo",world.cam,dest)
 				fx.ripple(dest,Desk.WAVE,2.45,0.46*pace)
 				await _word(event.label,event.pos,Desk.WAVE,0.42*pace)
 			"echo":
 				if event.muted:
 					await _word("反響波を解除",event.pos,Desk.MINT,0.43*pace)
 				else:
-					audio.cue("enemy")
+					audio.cue_at("echo",world.cam,dest)
 					fx.flash(dest+Vector3.UP,Desk.WAVE,4.8,0.47*pace,2.35)
 					fx.ripple(dest,Desk.WAVE,event.radius,0.42*pace)
 					await _word("反響波",event.pos,Desk.WAVE,0.41*pace)
@@ -767,6 +771,9 @@ func _word(label,pos,color,duration):
 func _process(delta):
 	if closing:
 		return
+	if world and not audio.quiet:
+		var state = world.battle.s
+		audio.scene(page=="battle" and state.result=="",state.phase==1,state.limit-state.round<2,Data.OPS[state.stage].weather=="rain")
 	toast_time = maxf(0.0,toast_time-delta)
 	if page == "battle" and not modal and not busy and not testing:
 		var dir = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),

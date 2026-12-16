@@ -2,6 +2,8 @@
 
 Original ASHLINE code, artwork, game content and audio are under the [MIT license](LICENSE). The items below retain their own licenses. Keep this document and the LICENSES directory with the binary distribution.
 
+The original music *Long Passage*, harbour ambience, rain, interface and movement sounds are synthesized by the game in `game/view/composer.gd` and `game/view/sound.gd`. No samples are required.
+
 ## Runtime
 
 * [Godot Engine 4.7.2 stable](https://github.com/godotengine/godot/releases/tag/4.7.2-stable), official non-Mono Linux x86_64 template. MIT and bundled components. See [Godot license](LICENSES/GODOT-LICENSE.txt) and [complete upstream copyright and third party notices](LICENSES/GODOT-COPYRIGHT.txt) from tag `4.7.2-stable`. The exact release URLs and SHA-256 checksums for the archives and extracted binaries are in [tools/engine.py](tools/engine.py). No engine modifications.

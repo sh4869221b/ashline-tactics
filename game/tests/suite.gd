@@ -24,6 +24,7 @@ func _initialize():
 	results()
 	preload("res://tests/rig_test.gd").run(self)
 	preload("res://tests/weather_test.gd").run(self)
+	preload("res://tests/audio_test.gd").run(self)
 	preload("res://tests/opposition_test.gd").run(self)
 	preload("res://tests/echo_test.gd").run(self)
 	preload("res://tests/steps_test.gd").run(self)

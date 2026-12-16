@@ -310,9 +310,10 @@ func advance(time,travel,sound):
 	rotation.y = facing
 	gait = stride.phase
 	motion = stride.amount
-	if sound and floori(stride.cadence)!=last_beat and time<travel.seconds:
+	if sound and not sound.quiet and not travel.slip and floori(stride.cadence)!=last_beat and time<travel.seconds:
 		last_beat = floori(stride.cadence)
-		sound.cue("step")
+		var cue = stride.footfall if team==0 else ["glide","servo","heavy","heavy"][role]
+		sound.cue_at(cue,get_viewport().get_camera_3d(),position)
 	_animate(0)
 
 func finish_step():
