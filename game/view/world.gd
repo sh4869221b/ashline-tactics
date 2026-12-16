@@ -3,6 +3,7 @@ extends Node3D
 const Board = preload("res://core/board.gd")
 const Data = preload("res://core/catalog.gd")
 const G = preload("res://view/geometry.gd")
+const Beacon = preload("res://view/beacon.gd")
 const Actor = preload("res://view/actor.gd")
 const Layout = preload("res://view/port.gd")
 const Props = preload("res://view/fixtures.gd")
@@ -28,8 +29,10 @@ var assets = {}
 var prototypes = {}
 var docks
 var atmosphere
+var flights
 var layout_key = PackedInt32Array()
 var markers = []
+var payload
 var actor_mat
 var road_mat
 var metal
@@ -91,6 +94,10 @@ func setup(model,library = {},previous = null):
 		add_child(docks)
 		Layout.new().create(docks,battle.s,road_mat,metal,water)
 	var climate = Data.OPS[stage].weather
+	flights = preload("res://view/steps.gd").new()
+	flights.name = "Quay stairs"
+	flights.material_override = metal
+	add_child(flights)
 	atmosphere = preload("res://view/weather.gd").new()
 	add_child(atmosphere)
 	atmosphere.build(battle.s,climate,assets,Color(STYLE[climate][0]))
@@ -175,7 +182,7 @@ func _environment(weather):
 	water.set_shader_parameter("horizon",Color(style[0]))
 	water.set_shader_parameter("warmth",0.045 if weather=="night" else (0.86 if weather in ["amber","dawn","rust"] else 0.22))
 	if weather == "night":
-		for k in [Board.at(2,9),Board.at(13,7),Board.at(7,4),Board.at(8,12)]:
+		for k in [Board.at(2,9),Board.at(13,7),Board.at(8,12)]:
 			var lamp = OmniLight3D.new()
 			lamp.position = location(k)+Y*3.9
 			lamp.light_color = Color("ffad69")
@@ -220,22 +227,34 @@ func _actor(unit):
 	_contact(rig,1.32 if unit.team == 0 else 2.42,1.24 if unit.team == 0 else 2.42)
 
 func _objectives():
-	for k in battle.s.sites:
-		var g = G.new()
-		var lamp = G.tone("ffbd53",0.04)
-		g.pipe(Vector3.ZERO,Y*0.19,0.59,0.53,"313e42",8)
-		g.pipe(Y*0.18,Y*0.224,0.53,0.53,lamp,8)
-		g.pipe(Y*0.22,Y*0.3,0.54,0.46,"566971",8)
-		g.box(Vector3(0,0.615,-0.32),Vector3(0.56,0.84,0.22),"4c5659")
-		g.box(Vector3(0,0.8,-0.20),Vector3(0.45,0.29,0.03),lamp)
-		g.box(Vector3(0,1.07,-0.32),Vector3(0.61,0.11,0.29),"e1a14c")
-		var device = g.spawn(self,metal,"Beacon")
-		device.position = location(k)
+	var state = battle.s
+	for i in state.sites.size():
+		var device = Beacon.new()
+		add_child(device)
+		device.build(state.mode,i,metal)
+		device.position = location(state.sites[i])
 		markers.append(device)
+
+func _transport():
+	var carrier = battle.s.carrier
+	if carrier < 0:
+		if payload:
+			payload.queue_free()
+			payload = null
+		return
+	var back = rigs[carrier].torso
+	if not payload:
+		payload = Beacon.capsule(actor_mat)
+		back.add_child(payload)
+	elif payload.get_parent()!=back:
+		payload.reparent(back,false)
+	payload.position = Vector3(0,0.178,0.357)
+	payload.scale = Vector3.ONE*0.91
 
 func sync():
 	var s = battle.s
 	atmosphere.sync(s)
+	flights.sync(s)
 	for k in fixtures:
 		if s.cells[k].kind == "rubble" and not fixtures[k].name.begins_with("rubble"):
 			_fixture(k)
@@ -253,7 +272,8 @@ func sync():
 		a.motion = 0.0
 	for i in markers.size():
 		markers[i].position = location(s.sites[i])
-		markers[i].visible = i not in s.done and s.carrier < 0
+		markers[i].set_status(i in s.done,s.carrier>=0)
+	_transport()
 	_apply_cut()
 
 func _apply_cut():

@@ -571,6 +571,28 @@ func echo_loss(member,pos):
 		total += echo_power(source,pos,s.cells)
 	return mini(member.hp,maxi(0,total-member.shield))
 
+# Do not spend an activation announcing a field entirely absorbed by
+# full cover. Resolve ties in favor of the machine's current target.
+func _echo_target(source,preferred):
+	if source.role<2 or source.mark>1:
+		return -1
+	var probe = source.duplicate()
+	probe.mark = 0
+	var chosen = -1
+	var best = 0
+	var crew = living(FRIEND)
+	for member in crew:
+		if not pulse_stats(source,member).legal:
+			continue
+		probe.echo = member.pos
+		var damage = 0
+		for nearby in crew:
+			damage += echo_power(probe,nearby.pos,s.cells)
+		if damage>best or (damage>0 and damage==best and member.pos==preferred):
+			best = damage
+			chosen = member.pos
+	return chosen
+
 func _prepare_echo(source,center):
 	if source.role<2 or s.round>=s.limit or living(FRIEND).is_empty():
 		return
@@ -610,7 +632,9 @@ func _enemy_action(u):
 	if intent.target >= 0:
 		var other = s.units[intent.target]
 		_fire(u,other,false)
-		_prepare_echo(u,other.pos)
+		var center = _echo_target(u,other.pos)
+		if center>=0:
+			_prepare_echo(u,center)
 	else:
 		u.watch = 1
 		events.append({"type":"stance","id":u.id,"pos":u.pos,"label":"監視"})

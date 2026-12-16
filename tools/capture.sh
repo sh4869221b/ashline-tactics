@@ -14,6 +14,7 @@ tar -xzf dist/ASHLINE-linux-x86_64.tar.gz -C "$stage"
 (cd dist && sha256sum -c ASHLINE-linux-x86_64.tar.gz.sha256)
 timeout 300 "$stage/ASHLINE/ASHLINE" --verbose --audio-driver Dummy --resolution "$resolution" -- --capture 2>&1 | tee out/capture.log
 grep -q ASHLINE_CAPTURE_OK out/capture.log
+grep -q ASHLINE_RETRY_OK out/capture.log
 if [[ -n "${ASHLINE_EXPECT_DISPLAY:-}" ]]; then
     grep -Fq "ASHLINE_DISPLAY $ASHLINE_EXPECT_DISPLAY " out/capture.log
 fi

@@ -32,6 +32,7 @@ static func run(test):
 	test.verify(source.echo == k and b.echo_sources().size()==1,"stationary field")
 	test.verify(b.echo_loss(unit,k)==3 and b.echo_loss(unit,Board.at(6,10))==0,"cross shape and safe diagonal")
 	test.verify(b.forecast(0,"move",Board.at(6,9)).exposure.loss==3,"destination loss forecast")
+	test.verify(b._echo_target(source,k)==k,"prefer the best threatened group")
 	var old_hp = unit.hp
 	var other = b.s.units[1]
 	other.shield = 2
@@ -41,6 +42,11 @@ static func run(test):
 	test.verify(b.echo_loss(unit,k)==1,"half cover weakens echo")
 	tile.kind = "wall"
 	test.verify(b.echo_loss(unit,k)==0,"full cover cancels echo")
+	var isolated = _stage()
+	for i in [1,2,3]:
+		isolated.s.units[i].hp = 0
+	isolated.s.cells[Board.at(7,8)].kind = "wall"
+	test.verify(isolated._echo_target(isolated.living(1)[0],k)==-1,"skip useless telegraph against full cover")
 	tile.kind = "floor"
 	test.verify(b.preview(0,"brace",k).echo_blocked==3,"preview before committing defense")
 	test.verify(b.act(0,"brace",k) and b.echo_loss(unit,k)==0,"defense cancels echo")

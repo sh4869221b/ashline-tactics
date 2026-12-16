@@ -193,14 +193,63 @@ func run(controller,args):
 		await _shot("06-close")
 		_press(KEY_F1)
 		await _shot("07-guide")
-		if OS.get_environment("ASHLINE_PRESS_SHOTS") == "1":
-			await _survey()
+		_press(KEY_ESCAPE)
+	await _retry()
+	var press = renders and OS.get_environment("ASHLINE_PRESS_SHOTS") == "1"
+	if press and not failed:
+		await _harbor()
+	if not failed:
+		await _first_promotion()
+	if press and not failed:
+		await _survey()
 	_finish()
+
+# Losing a mission, retrying and winning should leave exactly one reward.
+# Use the same keyboard events and on-screen buttons on both window systems.
+func _retry():
+	var before = app.campaign.duplicate(true)
+	for i in 17:
+		if app.page!="battle":
+			break
+		_press(KEY_SPACE)
+		if app.modal=="end":
+			_press(KEY_ENTER)
+	if not _check(app.page=="result" and app.battle.s.result=="loss","failure through the launcher"):
+		return
+	_check(app.campaign==before and app.rewards.is_empty(),"failure awards nothing")
+	await _shot("20-loss",false)
+	await _button("retry")
+	_check(app.page=="battle" and app.battle.s.round==1,"retry from first turn")
+	_check(app.battle.s.destroyed==0 and app.campaign==before,"restore cover and same crew")
+
+func _first_promotion():
+	await _play_stage()
+	if not _check(app.page=="result" and app.battle.s.result=="win","successful retry"):
+		return
+	_check(app.campaign.sorties==1 and app.campaign.stage==1 and app.campaign.record.size()==1,"settled exactly once")
+	await _shot("26-result",false)
+	await _button("base")
+	await _button("person_0")
+	await _shot("27-rank",false)
+	await _button("promote_0")
+	_check(app.modal=="promote","confirm a branch")
+	_press(KEY_ESCAPE)
+	_check(app.campaign.roster[0].perks.is_empty(),"cancel first branch")
+	await _button("promote_1")
+	await _shot("28-branch",false)
+	await _button("confirm")
+	_check(app.campaign.roster[0].perks==[1],"commit second branch")
+	await _button("home")
+	await _button("resume")
+	_check(app.page=="base" and app.campaign.stage==1 and app.campaign.roster[0].perks==[1],"resume the next mission with the chosen branch")
+	await _button("home")
+	if not failed:
+		print("ASHLINE_RETRY_OK")
+
 
 # Render real mission starts independently of the main input-driven exercise.
 # Only the wider X11 press pass needs additional stills for the art review.
-func _survey():
-	_press(KEY_ESCAPE)
+func _harbor():
 	_press(KEY_F3)
 	var w = app.world
 	w.target_focus = Vector3(-19.8,0.05,1.36)
@@ -216,6 +265,9 @@ func _survey():
 	w.snap()
 	await _shot("12-waterfront",false)
 	_press(KEY_ESCAPE)
+
+func _survey():
+	var w
 	for index in range(1,app.Data.OPS.size()):
 		app.campaign = app.Campaign.create()
 		app.campaign.stage = index
@@ -241,8 +293,14 @@ func _survey():
 		w.pitch = 0.54
 		w.snap()
 		await _shot("%02d-%s-detail" % [12+index,tag],false)
+		w.target_focus = w.location(app.battle.s.sites[0])+Vector3.UP*0.94
+		w.target_yaw = 0.43 if index!=1 else 0.81
+		w.target_zoom = 4.16
+		w.pitch = 0.51
+		w.snap()
+		await _shot("%02d-objective" % [20+index],false)
 		_press(KEY_ESCAPE)
-		if index==4:
+		if index==1:
 			# Leave the initial crew on deck until the first shell is charging.
 			# Use only the public turn command. No injected combat state.
 			for i in 3:
@@ -278,8 +336,40 @@ func _resave_preview():
 		print("ASHLINE_RESAVE_OK")
 	app.exit_game(1 if failed else 0)
 
-func _campaign():
+func _play_stage():
 	var pilot = preload("res://tests/pilot.gd")
+	var commands = 0
+	while app.page=="battle" and commands < 220:
+		commands += 1
+		var cmd = pilot.choose(app.battle)
+		if cmd[1]=="end":
+			_press(KEY_SPACE)
+			if app.modal == "end":
+				_press(KEY_ENTER)
+			while app.busy:
+				await app.get_tree().process_frame
+			continue
+		var who = cmd[0]
+		_press(KEY_1+who)
+		var keys = {"move":KEY_M,"pulse":KEY_F,"charge":KEY_B,"skill":KEY_R,"interact":KEY_C,"watch":KEY_O,"brace":KEY_V}
+		_press(keys[cmd[1]])
+		if app.target < 0:
+			app._click_cell(cmd[2])
+		if not _check(app.target>=0,"forecast "+str(cmd)):
+			break
+		_press(KEY_ENTER)
+		if app.modal=="charge":
+			_press(KEY_ENTER)
+		if app.busy:
+			while app.busy:
+				await app.get_tree().process_frame
+		if app.battle.s.carrier>=0:
+			var torso = app.world.rigs[app.battle.s.carrier].torso
+			_check(app.world.payload!=null and app.world.payload.get_parent()==torso,"model attached to carrier")
+			_check(not app.world.markers[0].visible,"no duplicate cylinder left on ground")
+	return commands
+
+func _campaign():
 	var data = preload("res://core/catalog.gd")
 	app.choose("new")
 	app.choose("difficulty_1")
@@ -289,31 +379,7 @@ func _campaign():
 		app.choose("deploy")
 		if not _check(app.page=="battle","deploy with no pending promotions"):
 			break
-		var commands = 0
-		while app.page=="battle" and commands < 220:
-			commands += 1
-			var cmd = pilot.choose(app.battle)
-			if cmd[1]=="end":
-				_press(KEY_SPACE)
-				if app.modal == "end":
-					_press(KEY_ENTER)
-				while app.busy:
-					await app.get_tree().process_frame
-				continue
-			var who = cmd[0]
-			_press(KEY_1+who)
-			var keys = {"move":KEY_M,"pulse":KEY_F,"charge":KEY_B,"skill":KEY_R,"interact":KEY_C,"watch":KEY_O,"brace":KEY_V}
-			_press(keys[cmd[1]])
-			if app.target < 0:
-				app._click_cell(cmd[2])
-			if not _check(app.target>=0,"forecast "+str(cmd)):
-				break
-			_press(KEY_ENTER)
-			if app.modal=="charge":
-				_press(KEY_ENTER)
-			if app.busy:
-				while app.busy:
-					await app.get_tree().process_frame
+		var commands = await _play_stage()
 		if not _check(app.page=="result" and app.battle.s.result=="win","playable result "+str(stage)):
 			break
 		print("FIELD TEST ",stage+1,"  commands=",commands,"  turns=",app.battle.s.round)

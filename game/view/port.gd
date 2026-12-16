@@ -15,7 +15,7 @@ const YELLOW = "d7a451"
 var rng = RandomNumberGenerator.new()
 
 # The signature is based on the actual saved terrain, including older maps.
-# Clearing a wall or obstacle never changes the elevation or the embedded steps.
+# Legal stairways between the slabs are rebuilt separately after a breach.
 static func signature(state):
 	var cells = PackedInt32Array([state.stage])
 	for cell in state.cells:
@@ -69,19 +69,6 @@ func create(parent,state,road,mat,water):
 					details.pipe(Vector3(0,0.14,0.10),Vector3(0,0.20,0.10),0.137,0.137,YELLOW,10)
 			else:
 				details.box(Vector3(0,-0.055,0.006),Vector3(2.044,0.114,0.11),WORN)
-				if cell.level - state.cells[j].level == 1:
-					# A solid flight, flush with the lower slab. Thin nosings catch
-					# the light, lateral stringers follow the same rise and run.
-					var rise = Board.STEP/6.0
-					for i in 5:
-						var h = Board.STEP - rise*(i+1)
-						var tread = Vector3(0,-Board.STEP+h*0.5,0.067+i*0.134)
-						details.box(tread,Vector3(1.003,h,0.135),STEEL)
-						details.box(tread+Y*h*0.5,Vector3(1.023,0.038,0.147),CONCRETE)
-						details.box(tread+Y*(h*0.5+0.02)+Z*0.048,Vector3(0.987,0.004,0.025),WORN)
-					for sign_x in [-1,1]:
-						details.beam(Vector3(sign_x*0.523,-0.012,0.002),
-							Vector3(sign_x*0.523,-Board.STEP,0.733),0.062,0.136,IRON)
 			details.frame()
 	deck.spawn(parent,road,"Raised quay")
 	details.spawn(parent,mat,"Street furniture")

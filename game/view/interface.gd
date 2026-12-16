@@ -720,7 +720,7 @@ func _board():
 		if i in s.done or s.carrier >= 0:
 			continue
 		var k = s.sites[i]
-		var p = world.screen(k,1.78)
+		var p = world.screen(k,world.markers[i].height+0.56)
 		_ring(k,0.92,GOLD,2.4)
 		var color = DIM if s.mode == "relay" and s.progress != i else GOLD
 		_diamond(p,18,BLACK,true)

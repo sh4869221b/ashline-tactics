@@ -105,10 +105,10 @@ void fragment() {
 		} else if (finish>0.16 && finish<0.29) {
 			float run = texture(grit,st*vec2(2.6,0.068)).r;
 			float dirt = smoothstep(0.22,0.81,run)*rain;
-			ALBEDO = base*(0.39+0.18*dirt);
-			METALLIC = 0.59;
+			ALBEDO = base*(0.74+0.16*dirt);
+			METALLIC = 0.29;
 			ROUGHNESS = 0.114+0.18*dirt;
-			EMISSION = reflection*(0.22+0.39*rim);
+			EMISSION = sky*0.069+reflection*(0.42+0.39*rim);
 		}
 	}
 	// Reflection from the sky, quay and panes of a curved face seal.
