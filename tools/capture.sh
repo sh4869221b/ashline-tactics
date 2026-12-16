@@ -15,6 +15,7 @@ tar -xzf dist/ASHLINE-linux-x86_64.tar.gz -C "$stage"
 ln -s "$stage/ASHLINE/ASHLINE" "$stage/ASHLINE shortcut"
 timeout 300 "$stage/ASHLINE shortcut" --verbose --audio-driver Dummy --resolution "$resolution" -- --capture 2>&1 | tee out/capture.log
 grep -q ASHLINE_CAPTURE_OK out/capture.log
+grep -q ASHLINE_CONTROLLER_OK out/capture.log
 grep -q ASHLINE_RETRY_OK out/capture.log
 grep -q ASHLINE_PROFILES_OK out/capture.log
 grep -q ASHLINE_TRACKING_OK out/capture.log

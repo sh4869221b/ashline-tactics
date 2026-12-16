@@ -78,12 +78,31 @@ func _draw():
 		boxes.clear()
 		blockers.clear()
 		_modal()
+	if app.pad.enabled:
+		_pad_help()
 	if app.toast and app.toast_time > 0:
 		var w = clampf(JP.get_string_size(app.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+70,300,1100)
 		var y = (176.0 if app.practice else 116.0) if app.page == "battle" else screen_h-78
 		_rect((screen_w-w)*0.5,y,w,46,INK)
 		_rect((screen_w-w)*0.5,y,4,46,GOLD)
 		_txt(app.toast,(screen_w-w)*0.5,y+8,18,WHITE,w,1)
+
+func _pad_help():
+	var pad = app.pad
+	var focus = pad.highlight(app)
+	if focus.has_area():
+		_outline(focus.position.x,focus.position.y,focus.size.x,focus.size.y,MINT,3.0)
+	elif app.page=="battle" and not app.modal and pad.cursor>=0 and not app.busy:
+		var at = app.world.screen(pad.cursor)
+		if Rect2(Vector2.ZERO,size).has_point(at):
+			_diamond(at,13,MINT,false)
+	var tactical = app.page=="battle" and not app.modal and not pad.menu_mode
+	var y = screen_h-(154 if tactical else 36)
+	var label = "十字：マス　 A：決定　 B：取消　 X/Y：行動　 LB/RB：隊員　 メニュー：休止　 ビュー：操作欄" if tactical else "十字：選択　 A：決定　 B：戻る"
+	if app.page=="battle" and pad.menu_mode and not app.modal:
+		label += "　 ビュー：マスへ戻る"
+	_rect(screen_w*0.5-390,y,780,32,FADE)
+	_txt(label,screen_w*0.5-380,y+4,17,MINT,760,1)
 
 func _rect(x,y,w,h,color):
 	draw_rect(Rect2(x,y,w,h),color)

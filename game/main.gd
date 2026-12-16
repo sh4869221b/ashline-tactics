@@ -57,9 +57,11 @@ var view_backup = {}
 var prefs = {"volume":0.7,"score":true,"ambient":true,"shadows":true,"weather":true,"follow":true,"speed":0,"profile":0}
 var testing = false
 var closing = false
+var pad = preload("res://view/gamepad.gd").new()
 
 func _ready():
 	get_tree().auto_accept_quit = false
+	Input.joy_connection_changed.connect(pad.disconnected)
 	var args = OS.get_cmdline_user_args()
 	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args
 	if "--verify-preview" in args:
@@ -90,6 +92,7 @@ func _notification(what):
 		# Mouse releases can arrive at a different window after switching away.
 		dragging = false
 		rotating_suit = false
+		pad.reset_motion()
 
 func exit_game(code = 0):
 	if closing:
@@ -593,6 +596,9 @@ func _update_hover(pos):
 	if page != "battle" or busy or modal or target >= 0:
 		return
 	var current = -1 if ui.blocked(pos) else _find_cell(pos)
+	_hover_cell(current)
+
+func _hover_cell(current):
 	if hovered == current and not prediction.is_empty():
 		return
 	hovered = current
@@ -809,12 +815,13 @@ func _process(delta):
 		var state = world.battle.s
 		audio.scene(page=="battle" and state.result=="",state.phase==1,state.limit-state.round<2,Data.OPS[state.stage].weather=="rain")
 	toast_time = maxf(0.0,toast_time-delta)
+	pad.tick(self,delta)
 	if page == "battle" and not modal and not busy and not testing:
 		var dir = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 		if dir.length_squared() > 0.0:
 			world.pan(dir.normalized()*delta*15.5)
-		if view_backup.is_empty() and target < 0 and (world.focus.distance_to(world.target_focus)>0.02 or absf(world.zoom-world.target_zoom)>0.02 or absf(world.yaw-world.target_yaw)>0.01):
+		if not pad.enabled and view_backup.is_empty() and target < 0 and (world.focus.distance_to(world.target_focus)>0.02 or absf(world.zoom-world.target_zoom)>0.02 or absf(world.yaw-world.target_yaw)>0.01):
 			_update_hover(ui.mouse)
 
 # Observation mode uses the actual board and rigs. Keep pending commands and
@@ -876,6 +883,10 @@ func _inspect(event):
 func _input(event):
 	if closing or not ui or not world:
 		return
+	if pad.handle(self,event):
+		return
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
+		pad.disable()
 	if not view_backup.is_empty():
 		_inspect(event)
 		return
