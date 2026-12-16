@@ -2,6 +2,7 @@ extends RefCounted
 
 # Playtest client. It reads visible board state and submits ordinary commands.
 # No RNG lookahead, teleportation, objective edits or direct damage.
+const Navigation = preload("res://core/navigation.gd")
 const Board = preload("res://core/board.gd")
 
 static func choose(b):
@@ -10,6 +11,12 @@ static func choose(b):
 	if id < 0:
 		return [-1,"end",-1]
 	var u = s.units[id]
+	if s.mode=="carry" and s.carrier>=0 and id!=s.carrier:
+		var carrier_route = Navigation.plan(b,s.carrier)
+		if not carrier_route.is_empty() and carrier_route.blocked==id:
+			for k in b.routes(id).cost:
+				if k!=u.pos and k not in carrier_route.path:
+					return [id,"move",k]
 	if b.site_near(u) >= 0:
 		return [id,"interact",-1]
 	var foes = b.living(1)
@@ -17,22 +24,21 @@ static func choose(b):
 	var score = -999.0
 	var targets = []
 	if s.mode == "carry" and s.carrier == id:
-		# Every green cell is a valid exit. An ally standing on the nearest
-		# one must not strand a carrier beside an open, reachable exit.
+		# Route around occupied exits and side passages, including routes
+		# whose first move goes away from the retrieval zone.
+		var course = Navigation.plan(b,id)
+		if not course.is_empty() and course.next>=0:
+			if u.role==0 and u.cool==0:
+				var quick = b.routes(id,"skill")
+				var landing = -1
+				for k in course.path:
+					if not quick.cost.has(k):
+						break
+					landing = k
+				if landing>=0:
+					return [id,"skill",landing]
+			return [id,"move",course.next]
 		targets = s.return_zone.filter(func(k):return b.occupant(k)<0)
-		for action_name in ["skill","move"]:
-			if action_name=="skill" and (u.role!=0 or u.cool):
-				continue
-			var distance = 999
-			var exit_cell = -1
-			var routes = b.routes(id,action_name)
-			for k in targets:
-				var steps = routes.cost.get(k,999)
-				if steps<distance:
-					distance = steps
-					exit_cell = k
-			if exit_cell>=0:
-				return [id,action_name,exit_cell]
 	elif s.mode == "hold":
 		targets = s.sites
 	elif s.mode == "relay":

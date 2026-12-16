@@ -1,5 +1,6 @@
 extends Node
 
+const Navigation = preload("res://core/navigation.gd")
 const Mission = preload("res://core/battle.gd")
 const Campaign = preload("res://core/campaign.gd")
 const Data = preload("res://core/catalog.gd")
@@ -36,6 +37,8 @@ var target = -1
 var prediction = {}
 var action = "move"
 var grid = true
+var route_on = false
+var course = {}
 var log_open = false
 var toast = ""
 var toast_time = 0.0
@@ -251,6 +254,8 @@ func _deploy(resume = {}):
 	pad_index = 0
 	echo_index = 0
 	log_open = false
+	route_on = false
+	course = {}
 	grid = true
 	dragging = false
 	_clear()
@@ -282,6 +287,9 @@ func _clear():
 	hovered = -1
 	prediction = {}
 
+func _replot():
+	course = Navigation.plan(battle,active) if route_on and page=="battle" and not busy else {}
+
 func _select(id,recenter = true):
 	if busy or id < 0 or id >= 4 or battle.s.units[id].hp <= 0:
 		return
@@ -289,6 +297,7 @@ func _select(id,recenter = true):
 		world.center_on(battle.s.units[id].pos)
 	active = id
 	_clear()
+	_replot()
 	audio.cue("pick")
 
 func choose(key):
@@ -403,6 +412,14 @@ func choose(key):
 				world.target_zoom = minf(world.target_zoom,23.0)
 				pad_index += 1
 				notify("次の増援　" + Data.FOES[pad.role].name + "　／　入口を占めると阻止",2.5)
+		elif key == "route":
+			route_on = not route_on
+			_replot()
+			if route_on:
+				if course.is_empty():
+					notify("目標までの通路なし。破砕できる遮蔽を確認してください")
+				else:
+					notify("青線は目標までの経路。実線は最初の移動、点線はその先です。",3.4)
 		elif key == "inspect":
 			_toggle_view()
 		elif key == "cut":
@@ -513,6 +530,7 @@ func _execute(allow_friendly = false):
 	if battle.s.result:
 		_result()
 		return
+	_replot()
 	if battle.s.units[active].ap <= 0:
 		var id = battle.next_ready(active)
 		if id >= 0:
@@ -539,6 +557,7 @@ func _enemy_phase():
 		_result()
 	else:
 		active = maxi(0,battle.next_ready())
+		_replot()
 		pad_index = 0
 		echo_index = 0
 		if world.zoom < 20:
@@ -786,6 +805,7 @@ func _key(code):
 			KEY_V: _choose_action("brace")
 			KEY_C: _choose_action("interact")
 			KEY_F3: _toggle_view()
+			KEY_N: choose("route")
 			KEY_G: grid = not grid
 			KEY_X: world.set_cut(not world.cover_cut)
 			KEY_L: log_open = not log_open

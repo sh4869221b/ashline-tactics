@@ -108,6 +108,11 @@ func run(controller,args):
 	_check(original_dock == app.world.docks.get_instance_id(),"reuse terrain from the same district")
 	var original_rig = app.world.rigs[3].get_instance_id()
 	await _shot("03-district")
+	var unchanged = app.battle.s.duplicate(true)
+	_press(KEY_N)
+	_check(app.route_on and not app.course.is_empty(),"plot next mission objective")
+	await _button("route")
+	_check(not app.route_on and app.course.is_empty() and unchanged==app.battle.s,"no costs for guidance")
 	if renders:
 		for first in app.ui.card_rects:
 			for second in app.ui.card_rects:
@@ -354,6 +359,10 @@ func _survey():
 		await _frame()
 		var tag = app.Data.OPS[index].weather
 		await _shot("%02d-%s" % [12+index,tag],false)
+		if index==3:
+			_press(KEY_N)
+			await _shot("36-course",false)
+			_press(KEY_N)
 		if index==2:
 			var before = app.battle.s.duplicate(true)
 			var pads = app.battle.incoming()

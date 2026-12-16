@@ -448,7 +448,7 @@ func _modal():
 				_para(notes[i][1],xx,yy+39,504,17,SOFT,27)
 			_rect(x+39,y+634,w-78,1,EDGE)
 			_txt("M 移動　 F パルス　 B 破砕球　 R 固有能力　 O 監視　 V 防御　 C 接続・回収　 Space ターン終了",x+40,y+658,18,WHITE,w-80)
-			_txt("F3 観察・解除　 ドラッグ 回転　 R / F 高さ　 G 経路表示　 L 行動記録　 F11 全画面　 Esc 取消",x+40,y+694,16,DIM)
+			_txt("F3 観察・解除　 ドラッグ 回転　 R / F 高さ　 G 移動範囲　 N 目標経路　 L 行動記録　 F11 全画面　 Esc 取消",x+40,y+694,16,DIM)
 		"profiles":
 			_profile_panel(x,y,w)
 		"new":
@@ -743,6 +743,53 @@ func _warning(x,y,b):
 	_txt("位置を確認  →",x+264,y+11,15,WHITE,116,2)
 	return 52
 
+const ROUTE_BLUE = Color("74c9ff")
+
+func _route_line():
+	var c = app.course
+	if c.is_empty() or app.target>=0:
+		return
+	var world = app.world
+	var prev = world.screen(c.start,0.184)
+	var now = c.next>=0
+	var blocked = false
+	for k in c.path:
+		var p = world.screen(k,0.184)
+		if c.blocked>=0 and app.battle.s.units[c.blocked].pos==k:
+			blocked = true
+			_cell(k,GOLD,0.25)
+		var ink = GOLD if blocked else ROUTE_BLUE
+		if now:
+			_line(prev,p,BLACK,6.0)
+			_line(prev,p,ink,3.4)
+		else:
+			draw_dashed_line(prev,p,BLACK,5.0,7.0)
+			draw_dashed_line(prev,p,ink,2.6,7.0)
+		if k==c.next:
+			draw_circle(p,7.0,BLACK)
+			draw_circle(p,4.6,ROUTE_BLUE)
+			now = false
+		prev = p
+	_ring(c.goal,0.677,BLACK,5.0)
+	_ring(c.goal,0.677,GOLD if blocked else ROUTE_BLUE,2.6)
+
+func _route_panel(x,y,b):
+	var c = app.course
+	var line = "目標までの通路なし"
+	var col = GOLD
+	if not c.is_empty():
+		var detail = "移動力 %d" % c.cost if c.cost else "到着済"
+		col = ROUTE_BLUE
+		if c.blocked>=0:
+			detail = b.s.units[c.blocked].name+"が通路上"
+			col = GOLD
+		line = "%s  →  %s　／　%s" % [b.s.units[c.id].name,c.label,detail]
+	_rect(x,y,398,45,FADE)
+	blockers.append(Rect2(x,y,398,45))
+	_rect(x,y,4,45,col)
+	_txt(line,x+17,y+10,16,col,364)
+	return 51
+
 func _board():
 	var b = app.battle
 	var s = b.s
@@ -767,6 +814,7 @@ func _board():
 	for k in s.return_zone:
 		_cell(k,Color(MINT,0.74),0.15)
 	if ready:
+		_route_line()
 		_echo_tiles(b)
 	for i in s.sites.size():
 		if i in s.done or s.carrier >= 0:
@@ -904,9 +952,13 @@ func _hud():
 	_en("OP. %02d    /    %s" % [s.stage+1,op.tag],x+21,top+13,18,GOLD)
 	_txt(op.name,x+20,top+38,22,WHITE)
 	_txt(b.goal(),x+20,top+73,16,MINT,351)
+	var tip = "目標経路 N　青は地形と現在位置から計算した経路。敵の反応や次の移動は含みません。"
+	_button("route","目標経路  N",x+249,top+31,130,42,app.route_on,mine and not app.busy,tip,16)
 	var extra = _warning(x,top+114,b) if mine else 0
 	if mine:
 		extra += _echo_notice(x,top+114+extra,b)
+		if app.route_on and not app.busy:
+			extra += _route_panel(x,top+114+extra,b)
 	if app.log_open:
 		var row = top+114+extra
 		var lines = mini(s.feed.size(),7)

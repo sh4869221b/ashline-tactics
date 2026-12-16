@@ -24,6 +24,7 @@ func _initialize():
 	preload("res://tests/archive_test.gd").run(self)
 	preload("res://tests/arrival_test.gd").run(self)
 	preload("res://tests/fracture_test.gd").run(self)
+	preload("res://tests/navigation_test.gd").run(self)
 	finish()
 
 func verify(ok, title):
