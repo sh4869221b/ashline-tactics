@@ -264,6 +264,8 @@ func sync():
 		var a = rigs[u.id]
 		a.position = location(u.pos)
 		a.disabled = u.hp <= 0
+		a.guarded = battle.protected_core(u)
+		a.charging = u.has("echo") and u.mark == 0
 		a.visible = true
 		a.at_cover = false
 		for k in Board.adjacent(u.pos):

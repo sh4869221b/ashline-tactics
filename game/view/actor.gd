@@ -1,5 +1,6 @@
 extends Node3D
 
+const Machine = preload("res://view/machine.gd")
 const Gear = preload("res://view/gear.gd")
 const G = preload("res://view/geometry.gd")
 const Data = preload("res://core/catalog.gd")
@@ -23,6 +24,9 @@ var paint = Color.WHITE
 var bulk = 1.0
 var torso
 var helmet
+var crown
+var guarded = false
+var charging = false
 var limbs = []
 var arms = []
 var gait = 0.0
@@ -210,75 +214,68 @@ func _sleeve(side):
 	return g.mesh()
 
 func _machine():
-	tone = Color("ff6245")
-	paint = [Color("8b5645"),Color("b66a42"),Color("665758"),Color("ac513d")][role]
-	bulk = [0.76,0.68,0.95,1.11][role]
-	_mount(torso,"Shell",_shell)
-	_mount(helmet,"Sensor",_sensor)
-	helmet.position = Vector3(0,0.037,-0.407)
+	bulk = Machine.WIDTH[role]
+	tone = Color("ff5238")
+	paint = Machine.enamel(role)
+	_mount(torso,"Chassis",Machine.shell.bind(role))
+	_mount(helmet,"Optics",Machine.optics.bind(role))
+	helmet.position = Machine.FRONT[role]
 	torso.scale = Vector3.ONE*bulk
+	crown = Node3D.new()
+	torso.add_child(crown)
+	_mount(crown,"Beacon",Machine.crown.bind(role))
 	var count = 6 if role >= 2 else 4
 	for i in count:
-		var leg = Node3D.new()
-		add_child(leg)
-		var ang = TAU*(i+0.5)/count
-		leg.rotation.y = ang
-		leg.scale = Vector3.ONE*bulk
-		_mount(leg,"Strut",_strut)
-		limbs.append([leg,ang,1 if i%2 else -1])
+		var pivot = Node3D.new()
+		add_child(pivot)
+		_mount(pivot,"Suspension",Machine.arm.bind(role))
+		var knee = Node3D.new()
+		pivot.add_child(knee)
+		knee.position = X*Machine.UPPER[role]
+		_mount(knee,"Linkage",Machine.link.bind(role))
+		var foot = Node3D.new()
+		knee.add_child(foot)
+		foot.position = X*Machine.LOWER[role]
+		_mount(foot,"Pad",Machine.pad.bind(role))
+		var angle = TAU*(i+0.5)/count
+		limbs.append([pivot,angle,1 if i%2 else -1,knee,foot])
 
-func _shell():
-	var g = G.new()
-	var shine = G.tone(tone,0.035)
-	g.lathe(Vector3.ZERO,[[-0.29,0.27,0.28],[-0.23,0.376,0.39],[0.13,0.405,0.47],
-		[0.185,0.34,0.42]],G.tone("31353a",0.35),12)
-	g.lathe(Vector3.ZERO,[[0.175,0.343,0.422],[0.213,0.349,0.411]],shine,12)
-	g.lathe(Vector3.ZERO,[[0.209,0.389,0.45],[0.315,0.35,0.39],[0.383,0.218,0.31]],paint,12)
-	for i in 6:
-		g.box(Vector3(0,0.386,-0.1+0.054*i),Vector3(0.274,0.018,0.026),BLACK)
-	for side in [-1,1]:
-		var x = 0.394*side
-		g.box(Vector3(x,0.013,0.058),Vector3(0.17,0.295,0.627),paint,Basis(Z,0.16*side))
-		g.box(Vector3(x,0.018,-0.27),Vector3(0.115,0.189,0.023),BLACK)
-		g.box(Vector3(x,0.045,-0.29),Vector3(0.071,0.064,0.025),shine)
-		if role >= 2:
-			g.pipe(Vector3(x,0.2,0.18),Vector3(x,0.64,0.21),0.115,0.086,IRON_COLOR,12)
-			g.pipe(Vector3(x,0.64,0.21),Vector3(x,0.684,0.215),0.081,0.081,shine,12)
-			for j in 4:
-				g.box(Vector3(side*0.49,0.174-j*0.072,0.023),Vector3(0.12,0.041,0.493),paint)
-	if role == 3:
-		for i in 8:
-			var vec = Vector3(cos(TAU*i/8),0,sin(TAU*i/8))
-			g.pipe(vec*0.21+Y*0.31,vec*0.41+Y*0.71,0.04,0.034,TRIM,7)
-			g.oval(vec*0.41+Y*0.71,Vector3.ONE*0.066,shine,8)
-	return g.mesh()
-
-func _sensor():
-	var g = G.new()
-	var shine = G.tone(tone,0.035)
-	g.oval(Vector3.ZERO,Vector3(0.264,0.26,0.203),G.tone("242930",0.24),16)
-	g.pipe(-Z*0.11,-Z*0.217,0.186,0.138,paint,18)
-	g.pipe(-Z*0.214,-Z*0.24,0.131,0.12,BLACK,18)
-	g.oval(-Z*0.232,Vector3(0.096,0.096,0.061),shine,16)
-	g.oval(-Z*0.28,Vector3(0.057,0.057,0.021),G.tone("ffd9a2",0.02),12)
-	return g.mesh()
-
-func _strut():
-	var g = G.new()
-	var a = Vector3(0.21,0.021,0)
-	var b = Vector3(0.635,0.176,0)
-	var ankle = Vector3(0.864,-0.704,0.015)
-	g.pipe(a,b,0.127,0.093,BLACK,10)
-	g.beam(a+Y*0.09,b+Y*0.09,0.142,0.158,paint)
-	g.oval(b,Vector3.ONE*0.116,G.tone(TRIM,0.35),10)
-	g.pipe(b,ankle,0.092,0.048,BLACK,9)
-	g.pipe(b.lerp(ankle,0.13),b.lerp(ankle,0.62),0.103,0.078,paint,8)
-	g.pipe(b.lerp(ankle,0.28),b.lerp(ankle,0.352),0.105,0.099,OFFWHITE_COLOR,8)
-	g.box(ankle,Vector3(0.198,0.109,0.134),BLACK)
-	return g.mesh()
-
-const IRON_COLOR = "404448"
-const OFFWHITE_COLOR = "d3c7b1"
+func _fleet_pose(dt,breath):
+	var speed = clampf(motion,0.0,1.0)
+	# The stationary controller rotates on its base. Its moorings keep
+	# their orientation even while its optics track a new target.
+	torso.position.y = Machine.HEIGHT[role]*bulk+breath-0.034*absf(sin(gait))*speed
+	torso.rotation.x = -0.093*speed+impact*0.23
+	helmet.rotation.y = sin(clock*1.45)*0.234*(1.0-windup)
+	helmet.rotation.x = sin(clock*0.83)*0.089*(1.0-windup)
+	match role:
+		0:
+			crown.rotation.y = clock*1.517
+		1:
+			crown.position.y = 0.025*speed
+		2:
+			crown.position.y = 0.108+sin(clock*8.66)*0.025 if charging else 0.0
+		3:
+			crown.rotation.y += dt*(2.38 if charging else (0.861 if guarded else 0.234))
+			crown.position.y = move_toward(crown.position.y,0.097 if guarded else -0.148,dt*0.98)
+	var high = Machine.UPPER[role]
+	var low = Machine.LOWER[role]
+	for l in limbs:
+		var hinge = l[0]
+		var angle = l[1]-rotation.y if role==3 else l[1]
+		var radial = Basis(Y,angle)*X
+		hinge.position = torso.position+torso.basis*(radial*0.251)
+		var lift = maxf(0.0,cos(gait)*l[2])*speed
+		var stride = -sin(gait)*l[2]*speed*0.253
+		var goal = radial*Machine.RADIUS[role]+Y*(Machine.PADS+lift*0.173)+Z*stride
+		var reach = goal-hinge.position/bulk
+		var distance = clampf(reach.length(),absf(high-low)+0.001,high+low-0.001)
+		var bend = acos(clampf((distance*distance-high*high-low*low)/(2.0*high*low),-1.0,1.0))
+		var tilt = atan2(reach.y,Vector2(reach.x,reach.z).length())+atan2(low*sin(bend),high+low*cos(bend))
+		var yaw = atan2(-reach.z,reach.x)
+		hinge.basis = (Basis(Y,yaw)*Basis(Z,tilt)).scaled(Vector3.ONE*bulk)
+		l[3].rotation.z = -bend
+		l[4].rotation.z = bend-tilt
 
 func look_at_world(target):
 	var delta = target - position
@@ -349,9 +346,4 @@ func _animate(dt):
 			elif speed < 0.01:
 				joint.rotation.x -= (0.18 if s>0 else 0.31)*(1.0-windup)
 	else:
-		torso.position.y = 0.765*bulk+breath-0.035*absf(sin(gait))*motion
-		torso.rotation.x = motion*-0.093+impact*0.27
-		helmet.rotation.y = sin(clock*1.45)*0.32*(1.0-windup)
-		for l in limbs:
-			l[0].position.y = 0.753*bulk+maxf(0.0,sin(gait)*l[2])*0.149*motion
-			l[0].rotation.y = l[1]+cos(gait)*0.16*l[2]*motion
+		_fleet_pose(dt,breath)

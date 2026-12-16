@@ -300,6 +300,7 @@ func _harbor():
 	_press(KEY_ESCAPE)
 
 func _survey():
+	var inspected = {}
 	var w
 	for index in range(1,app.Data.OPS.size()):
 		app.campaign = app.Campaign.create()
@@ -332,6 +333,17 @@ func _survey():
 		w.pitch = 0.51
 		w.snap()
 		await _shot("%02d-objective" % [20+index],false)
+		for u in app.battle.living(1):
+			if inspected.has(u.role) or index!=[1,3,4,5][u.role]:
+				continue
+			inspected[u.role] = true
+			var rig = w.rigs[u.id]
+			w.target_focus = rig.position+Vector3.UP*[0.637,0.522,0.742,0.931][u.role]
+			w.target_yaw = rig.rotation.y+PI-0.49
+			w.target_zoom = [2.46,2.19,2.67,2.78][u.role]
+			w.pitch = 0.32
+			w.snap()
+			await _shot("%02d-%s" % [30+u.role,app.Data.FOES[u.role].tag.to_lower()],false)
 		_press(KEY_ESCAPE)
 		if index==1:
 			# Leave the initial crew on deck until the first shell is charging.
@@ -352,6 +364,7 @@ func _survey():
 				app.world.snap()
 				await _shot("19-echo",false)
 				break
+	_check(inspected.size()==4,"all fleet models in their districts")
 
 func _resave_preview():
 	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):

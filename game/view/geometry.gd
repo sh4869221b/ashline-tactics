@@ -96,11 +96,17 @@ func tube(points, radius, col, sides = 7):
 	if points.size() < 2: return
 	var color = Color(col) if col is String else col
 	var right = X
+	var previous = Y
 	for j in points.size():
 		var p = points[j]
 		var along = (points[mini(j+1,points.size()-1)]-points[maxi(0,j-1)]).normalized()
-		if absf(along.dot(right)) > 0.995:
+		if j > 0:
+			# Turn the complete frame through the smallest rotation.
+			# Projecting only the old right vector can flip a narrow elbow.
+			right = Quaternion(previous,along)*right
+		elif absf(along.dot(right)) > 0.995:
 			right = Y if absf(along.y)<0.9 else Z
+		previous = along
 		var forward = right.cross(along).normalized()
 		right = along.cross(forward).normalized()
 		var base = verts.size()
