@@ -18,6 +18,16 @@ tar -xzf ASHLINE-0.1.0-linux-x86_64.tar.gz
 
 Wayland セッションではランチャーが Wayland を指定します。XWayland を使う場合は `./ASHLINE/ASHLINE --display-driver x11` と指定してください。ビルド中の変更は main ブランチにあり、試遊版に含まれる仕様は [v0.1.0 の説明](https://github.com/sh4869221b/ashline-tactics/tree/v0.1.0) で確認できます。
 
+## FSR 2.2（Vulkan試験機能）
+
+通常は互換レンダラー（OpenGL）・原寸で起動します。Vulkanが使える環境では、次のコマンドで3Dの描画解像度だけを下げ、FSR 2.2で拡大できます。UIの解像度やフレーム数を増やす機能ではありません。
+
+```bash
+ASHLINE_FSR2=quality ./ASHLINE/ASHLINE
+```
+
+`quality`（幅・高さ約67%）、`balanced`（約59%）、`performance`（50%）から選べます。Vulkanを原寸で使うには `ASHLINE_RENDERER=vulkan`。起動しない場合は環境変数を外すか `ASHLINE_RENDERER=compatibility` でOpenGLに戻せます。セーブの場所や内容はレンダラーに依存しません。
+
 ## 遊び方
 
 ### ゲームパッド
