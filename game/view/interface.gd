@@ -235,19 +235,23 @@ func _title():
 	_rect(x+4,y+353,59,4,GOLD)
 	_txt("灰　潮　線",x+82,y+331,33,WHITE)
 	_txt("夜明けまでに、水門を取り戻せ。",x+3,y+395,20,SOFT)
-	var options = [["new","新しい作戦","NEW CAMPAIGN"],["guide","遊び方","FIELD MANUAL"],["settings","設定","SETTINGS"],["quit","終了","QUIT"]]
+	var options = [["new","新しい作戦","NEW CAMPAIGN"],["profiles","作戦記録　%02d" % (app.prefs.profile+1),"SAVE SLOTS"],["guide","遊び方","FIELD MANUAL"],["settings","設定","SETTINGS"],["quit","終了","QUIT"]]
 	if not app.saved.is_empty():
-		options.push_front(["resume","続きから","CONTINUE"])
+		var op = app.saved.campaign.stage
+		var turn = app.saved.battle.get("round",0)
+		var where = "OP. %02d" % (op+1)
+		where += "   /   TURN %02d" % turn if turn else ("   /   COMPLETE" if app.saved.campaign.completed else "   /   BASE")
+		options.push_front(["resume","続きから",where])
 	for i in options.size():
-		var yy = y+478+i*62
+		var yy = y+462+i*57
 		var item = options[i]
-		var hover = _hit(item[0],x,yy,435,54)
+		var hover = _hit(item[0],x,yy,435,50)
 		var hot = i==0
-		_rect(x,yy,435,54,(GOLD.lightened(0.13) if hover else GOLD) if hot else (EDGE if hover else FADE))
+		_rect(x,yy,435,50,(GOLD.lightened(0.13) if hover else GOLD) if hot else (EDGE if hover else FADE))
 		if not hot:
-			_rect(x,yy,3,54,MINT if hover else EDGE)
-		_txt(item[1],x+20,yy+10,22,BLACK if hot else WHITE)
-		_en(item[2],x+230,yy+16,17,INK if hot else DIM,180,2)
+			_rect(x,yy,3,50,MINT if hover else EDGE)
+		_txt(item[1],x+20,yy+8,22,BLACK if hot else WHITE)
+		_en(item[2],x+230,yy+14,17,INK if hot else DIM,180,2)
 	_en("ASHLINE    /    "+ProjectSettings.get_setting("application/config/version")+"     •     LINUX    x86_64",x,screen_h-61,16,DIM)
 	_rect(screen_w-342,screen_h-97,290,59,FADE)
 	_rect(screen_w-342,screen_h-97,4,59,MINT)
@@ -341,7 +345,9 @@ func _base():
 	_txt(m.name + "　／　" + info.name,dx+90,y+447,24)
 	_en(Data.CALLS[m.id]+"      •      "+info.tag,dx+90,y+481,18,accent)
 	_txt("%d XP" % m.xp,dx+393,y+451,20,WHITE,110,2)
-	_txt("次の昇進  %d" % Data.XP[rank] if rank < 3 else "最終階級",dx+360,y+484,14,DIM,143,2)
+	var eligible = Data.ready_for_promotion(m)
+	var next = "あと %d XP" % (Data.XP[rank]-m.xp) if rank < Data.XP.size() else "最終階級"
+	_txt("昇進可能" if eligible else next,dx+360,y+484,14,GOLD if eligible else DIM,143,2)
 	_bar(dx+524,y+466,160,7,m.xp,Data.XP[rank] if rank<3 else m.xp,accent)
 	if app.member not in c.squad:
 		_button("swap",c.roster[c.squad[app.slot]].name+"と交代",dx+702,y+453,175,47,true,true,"",17)
@@ -376,17 +382,50 @@ func _base():
 	_txt("昇進可能な出撃隊員　%d 人" % ready if ready else "出撃準備完了",dx,y+791,20,GOLD if ready else MINT)
 	_button("deploy","任務に出撃　　→",dx+504,y+766,396,78,true,true,"",25)
 
+func _profile_panel(x,y,w):
+	_txt("記録を選択すると、以後はその枠に自動保存されます。",x+40,y+113,18,SOFT,w-80)
+	for i in app.profile_list.size():
+		var info = app.profile_list[i]
+		var current = app.prefs.profile==i
+		var row = y+162+139*i
+		var color = GOLD if current else MINT
+		_rect(x+40,row,w-80,124,Color("1b3339") if current else PANEL)
+		_rect(x+40,row,4,124,color if (current or info.valid) else EDGE)
+		_en("0%d" % (i+1),x+60,row+35,36,color if current or info.valid else DIM,62)
+		_rect(x+119,row+20,1,84,EDGE)
+		var left = x+144
+		var width = w-380
+		if info.valid:
+			var op = Data.OPS[info.stage]
+			var state = "全任務完了" if info.completed else "作戦卓"
+			if info.turn:
+				state = "第 %d ターン" % info.turn
+			_txt("%02d　%s" % [info.stage+1,op.name],left,row+10,22,WHITE,width)
+			_txt("%s　／　%s　／　成功 %d 回" % [state,DIFFICULTY[info.level],info.sorties],left,row+50,16,MINT,width)
+			_txt(info.team if not info.notice else info.notice,left,row+82,15,DIM if not info.notice else GOLD,width)
+		elif info.present:
+			_txt("読み込めない記録",left,row+20,21,RED,width)
+			_txt("上書きの前に保存ファイルをご確認ください。",left,row+62,16,SOFT,width)
+		else:
+			_txt("空きの記録",left,row+19,22,SOFT,width)
+			_txt("新しい作戦を始められます。",left,row+62,16,DIM,width)
+		var copy = not info.present and not app.saved.is_empty() and not current
+		_button("record_"+str(i),"選択中" if current else "この枠を選択",x+w-220,row+(12 if copy else 36),160,47,false,not current,"",16)
+		if copy:
+			_button("copy_"+str(i),"ここに複製",x+w-220,row+66,160,46,true,true,"",16)
+	_txt("複製するとコピー先が選択されます。元の記録は変わりません。",x+41,y+594,16,DIM,w-82)
+
 func _modal():
 	_rect(0,0,screen_w,screen_h,Color("03090ed9"))
 	var wide = app.modal == "guide"
-	var w = 1140 if wide else 704
-	var h = 738 if wide else (606 if app.modal=="settings" else (530 if app.modal in ["pause","new"] else 340))
+	var w = 1140 if wide else (848 if app.modal=="profiles" else 704)
+	var h = {"guide":738,"profiles":651,"settings":606,"new":530,"pause":530}.get(app.modal,340)
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
 	_rect(x,y,w,4,GOLD)
 	_outline(x,y,w,h,EDGE)
-	var label = {"new":"新しい作戦","settings":"設定","pause":"一時停止","guide":"遊び方",
+	var label = {"profiles":"作戦記録","replace":"記録 %02d　上書きの確認" % (app.prefs.profile+1),"new":"新しい作戦","settings":"設定","pause":"一時停止","guide":"遊び方",
 		"promote":"昇進の確認","end":"自軍フェーズを終了","leave":"作戦を中断","quit":"ゲームを終了",
 		"repeat":"任務をやり直す","charge":"味方が範囲内にいます","deploy":"昇進を保留して出撃"}.get(app.modal,"確認")
 	_txt(label,x+39,y+27,30)
@@ -410,9 +449,12 @@ func _modal():
 			_rect(x+39,y+634,w-78,1,EDGE)
 			_txt("M 移動　 F パルス　 B 破砕球　 R 固有能力　 O 監視　 V 防御　 C 接続・回収　 Space ターン終了",x+40,y+658,18,WHITE,w-80)
 			_txt("F3 観察・解除　 ドラッグ 回転　 R / F 高さ　 G 経路表示　 L 行動記録　 F11 全画面　 Esc 取消",x+40,y+694,16,DIM)
+		"profiles":
+			_profile_panel(x,y,w)
 		"new":
-			_txt("難易度を選択",x+39,y+119,20,MINT)
-			_txt("現在の進行は新規開始で置き換わります。" if not app.saved.is_empty() else "作戦の進行はこの端末に自動保存されます。",x+39,y+158,18,GOLD if not app.saved.is_empty() else SOFT)
+			_txt("記録 %02d　　難易度を選択" % (app.prefs.profile+1),x+39,y+119,20,MINT)
+			var used = app.archive.present()
+			_txt("使用中の記録です。現在の進行を残すには別の記録を選択してください。" if used else "作戦の進行はこの端末に自動保存されます。",x+39,y+158,17,GOLD if used else SOFT,w-80)
 			for j in 3:
 				var row = y+213+j*91
 				var hover = _hit("difficulty_"+str(j),x+39,row,w-78,77)
@@ -441,6 +483,8 @@ func _modal():
 		_:
 			var warning = {"promote":"選択を確定します。習得後は変更できません。","end":"まだ行動できる隊員がいます。残りの AP を放棄して警備機の行動に移ります。","leave":"現在の進行を保存してタイトル画面に戻ります。","quit":"ゲームを終了します。","repeat":"現在の戦況を破棄し、同じ班で任務の最初から再開します。","charge":"この範囲には味方も含まれます。味方にもダメージを与えます。","deploy":"昇進できる隊員が残っています。能力の選択は次の任務後にも行えます。"}
 			var detail = warning.get(app.modal,"")
+			if app.modal=="replace":
+				detail = "難易度「%s」で作戦を始めます。この記録にある編成、昇進、任務の進行は失われます。上書きしますか？" % DIFFICULTY[app.pending_level]
 			if app.modal=="end":
 				var risk = 0
 				for member in app.battle.living(0):
@@ -452,7 +496,7 @@ func _modal():
 				detail = m.name+"　「"+Data.PERKS[m.role][m.perks.size()][app.choice][0]+"」\n"+detail
 			_para(detail,x+40,y+117,w-80,20,SOFT,35)
 			_button("close","キャンセル",x+40,y+h-95,245,59)
-			_button("confirm","確定",x+w-345,y+h-95,304,59,true)
+			_button("confirm","上書きして開始" if app.modal=="replace" else "確定",x+w-345,y+h-95,304,59,true)
 
 func _tile(k,alpha = 0.965):
 	var p = app.world.location(k) + Vector3.UP*0.06

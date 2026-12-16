@@ -14,6 +14,10 @@ var assets = {}
 var ui
 var audio
 var fx
+const PROFILE_COUNT = 3
+var profile_root = "user://campaign"
+var profile_list = []
+var pending_level = 1
 var archive
 var campaign = {}
 var battle
@@ -41,7 +45,7 @@ var float_color = Color.WHITE
 var rewards = []
 var dragging = false
 var view_backup = {}
-var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"speed":0}
+var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"speed":0,"profile":0}
 var testing = false
 var closing = false
 
@@ -49,14 +53,13 @@ func _ready():
 	get_tree().auto_accept_quit = false
 	var args = OS.get_cmdline_user_args()
 	testing = "--capture" in args or "--smoke" in args or "--rehearse" in args or "--verify-preview" in args
-	var basename = "user://campaign"
 	if "--verify-preview" in args:
-		basename = "user://qa-v010"
+		profile_root = "user://qa-v010"
 	elif testing:
-		basename = "user://qa-"+str(OS.get_process_id())
-	archive = Book.new(basename)
+		profile_root = "user://qa-"+str(OS.get_process_id())
 	if not testing:
 		_load_prefs()
+	archive = _book(prefs.profile)
 	audio = Sound.new()
 	add_child(audio)
 	audio.set_mix(prefs.volume,prefs.score)
@@ -98,6 +101,7 @@ func _load_prefs():
 			if typeof(v) == typeof(prefs[k]):
 				prefs[k] = v
 	prefs.speed = clampi(prefs.speed,0,2)
+	prefs.profile = clampi(prefs.profile,0,PROFILE_COUNT-1)
 	prefs.volume = clampf(prefs.volume,0,1)
 
 func _store_prefs():
@@ -140,6 +144,73 @@ func _build_world(model):
 	fx = Effects.new()
 	world.add_child(fx)
 
+# Slot 01 keeps the first release's filename. Test profiles always use
+# their own prefix, also when going through the slot chooser.
+func _book(index):
+	return Book.new(profile_root+("" if index==0 else "-%d" % (index+1)))
+
+func _view_profiles():
+	profile_list.clear()
+	for i in PROFILE_COUNT:
+		var book = _book(i)
+		var data = book.read_save()
+		var entry = {"present":book.present(),"valid":not data.is_empty(),"notice":book.notice}
+		if entry.valid:
+			var c = data.campaign
+			var members = []
+			for id in c.squad:
+				var m = c.roster[id]
+				members.append("%s %d" % [m.name,m.perks.size()])
+			entry.stage = c.stage
+			entry.sorties = c.sorties
+			entry.level = c.difficulty
+			entry.completed = c.completed
+			entry.turn = data.battle.get("round",0)
+			entry.team = "　".join(members)
+		profile_list.append(entry)
+	modal = "profiles"
+
+func _select_profile(index,copy_current):
+	if index<0 or index>=PROFILE_COUNT or page!="title" or modal!="profiles":
+		return
+	var dest = _book(index)
+	if copy_current:
+		var source = archive.read_save()
+		# Include partial and recoverable records even if the dialog was
+		# opened before a file was created.
+		if dest.present() or source.is_empty():
+			_view_profiles()
+			notify("空きの記録を選んでください")
+			return
+		if not dest.save(source.campaign,source.battle):
+			notify(dest.notice,6.0)
+			return
+	archive = dest
+	prefs.profile = index
+	_store_prefs()
+	saved = archive.read_save()
+	modal = ""
+	if archive.notice:
+		notify(archive.notice,8.0)
+	elif copy_current:
+		notify("記録 %02d に複製しました。この記録で再開します。" % (index+1))
+	else:
+		notify("記録 %02d を選択しました" % (index+1))
+
+func _new_campaign(level):
+	if page!="title" or level not in [0,1,2]:
+		return
+	var fresh = Campaign.create(9137 if testing else randi_range(100,1000000),level)
+	# Remain on the title if the first save fails. Preserve the previous
+	# campaign as a backup until the player's next change.
+	if not archive.save(fresh):
+		notify(archive.notice,7.0)
+		modal = ""
+		return
+	slot = 0
+	campaign = fresh
+	_base(false)
+
 func _title():
 	page = "title"
 	modal = ""
@@ -153,7 +224,7 @@ func _title():
 	if archive.notice:
 		notify(archive.notice,8.0)
 
-func _base():
+func _base(write_save = true):
 	page = "base"
 	modal = ""
 	battle = null
@@ -165,7 +236,8 @@ func _base():
 	world.target_zoom = 25
 	world.target_yaw = -0.42
 	world.snap()
-	_save()
+	if write_save:
+		_save()
 
 func _deploy(resume = {}):
 	page = "battle"
@@ -232,6 +304,7 @@ func choose(key):
 			"leave":
 				if _save(): _title()
 			"quit": exit_game()
+			"replace": _new_campaign(pending_level)
 			"repeat","deploy": _deploy()
 			"charge": _execute(true)
 			"promote":
@@ -240,6 +313,13 @@ func choose(key):
 						notify(campaign.roster[member].name+"　昇進しました")
 						audio.cue("win")
 		return
+	if page=="title":
+		if key=="profiles":
+			_view_profiles()
+			return
+		if key.begins_with("record_") or key.begins_with("copy_"):
+			_select_profile(key.get_slice("_",1).to_int(),key.begins_with("copy_"))
+			return
 	if key in ["guide","settings","pause","new","quit","leave","repeat"]:
 		modal = key
 		return
@@ -257,10 +337,12 @@ func choose(key):
 		_store_prefs()
 		return
 	if key.begins_with("difficulty_"):
-		var difficulty = key.get_slice("_",1).to_int()
-		slot = 0
-		campaign = Campaign.create(9137 if testing else randi_range(100,1000000),difficulty)
-		_base()
+		if page!="title" or modal!="new": return
+		pending_level = key.get_slice("_",1).to_int()
+		if archive.present():
+			modal = "replace"
+		else:
+			_new_campaign(pending_level)
 	elif key == "resume":
 		saved = archive.read_save()
 		if not saved.is_empty():

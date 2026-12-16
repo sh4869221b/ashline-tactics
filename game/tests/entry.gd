@@ -200,6 +200,8 @@ func run(controller,args):
 		await _harbor()
 	if not failed:
 		await _first_promotion()
+	if not failed:
+		await _profiles()
 	if press and not failed:
 		await _survey()
 	_finish()
@@ -221,6 +223,37 @@ func _retry():
 	await _button("retry")
 	_check(app.page=="battle" and app.battle.s.round==1,"retry from first turn")
 	_check(app.battle.s.destroyed==0 and app.campaign==before,"restore cover and same crew")
+
+func _profiles():
+	var original = app.saved.duplicate(true)
+	await _button("new")
+	await _button("difficulty_2")
+	_check(app.modal=="replace","used slot asks before replacement")
+	_press(KEY_ENTER)
+	_check(app.page=="title" and app.modal=="replace","Enter alone cannot replace progress")
+	_press(KEY_ESCAPE)
+	_check(app.archive.read_save()==original,"cancel replacement")
+	await _button("profiles")
+	await _shot("29-profiles",false)
+	await _button("copy_1")
+	_check(app.prefs.profile==1 and app.saved==original,"copy to the selected empty slot")
+	await _button("new")
+	await _button("difficulty_2")
+	await _button("confirm")
+	_check(app.page=="base" and app.campaign.difficulty==2 and app.campaign.stage==0,"replace the copy only")
+	_check(app.archive._read(app.archive.base+".bak")==original,"first overwrite retains previous backup")
+	await _button("home")
+	await _button("profiles")
+	await _button("record_2")
+	_check(app.prefs.profile==2 and app.saved.is_empty(),"third slot independent")
+	await _button("new")
+	await _button("difficulty_0")
+	await _button("home")
+	await _button("profiles")
+	await _button("record_0")
+	_check(app.prefs.profile==0 and app.saved==original,"original slot still holds promoted squad")
+	if not failed:
+		print("ASHLINE_PROFILES_OK")
 
 func _first_promotion():
 	await _play_stage()
@@ -402,9 +435,12 @@ func _campaign():
 
 
 func _finish():
-	for ext in [".json",".bak",".new"]:
-		if FileAccess.file_exists(app.archive.base+ext):
-			DirAccess.remove_absolute(app.archive.base+ext)
+	if app.profile_root.begins_with("user://qa-"):
+		for i in app.PROFILE_COUNT:
+			var book = app._book(i)
+			for ext in [".json",".bak",".new"]:
+				if FileAccess.file_exists(book.base+ext):
+					DirAccess.remove_absolute(book.base+ext)
 	if not failed:
 		print("ASHLINE_CAPTURE_OK" if renders else "ASHLINE_SMOKE_OK")
 	app.exit_game(1 if failed else 0)
