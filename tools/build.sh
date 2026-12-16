@@ -32,7 +32,8 @@ test -s "$bin/ashline.pck"
 cp tools/run.sh "$bin/ASHLINE"
 chmod +x "$bin/ASHLINE" "$bin/ashline.x86_64"
 cp -r LICENSE LICENSES README.md THIRD_PARTY.md "$bin/"
-run_checked smoke timeout 90 "$bin/ASHLINE" --headless -- --smoke
+ln -s "$bin/ASHLINE" "$stage/ASHLINE shortcut"
+run_checked smoke timeout 90 "$stage/ASHLINE shortcut" --headless -- --smoke
 grep -q 'ASHLINE_SMOKE_OK' out/smoke.log
 grep -q 'ASHLINE_RETRY_OK' out/smoke.log
 grep -q 'ASHLINE_PROFILES_OK' out/smoke.log
