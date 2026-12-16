@@ -4,19 +4,19 @@
 
 **ASHLINE（灰潮線）** は Linux x86_64 向けの一人用 3D ターン制戦術ゲームです。沿岸復旧局の 8 人から 4 人を選び、浸水した 6 地区で警備機と対峙します。ゲームの言語は日本語です。オフラインで遊べます。
 
-> この README は開発中の main ブランチについて説明しています。公開済みの [v0.1.0 の操作説明](https://github.com/sh4869221b/ashline-tactics/blob/v0.1.0/README.md) には、後から追加した基本演習、能力一覧、作戦記録の複製などは含まれません。
+> この README は v0.2.0 向けです。旧版の説明は [v0.1.0](https://github.com/sh4869221b/ashline-tactics/tree/v0.1.0) に残しています。
 
-## 試遊版の起動
+## 配布版の起動
 
-[GitHub Releases](https://github.com/sh4869221b/ashline-tactics/releases/tag/v0.1.0) の Assets から Linux 用の `.tar.gz` と同名の `.sha256` を同じフォルダーに保存します。ターミナルでそのフォルダーを開きます。
+[GitHub Releases](https://github.com/sh4869221b/ashline-tactics/releases/tag/v0.2.0) の Assets から Linux 用の `.tar.gz` と同名の `.sha256` を同じフォルダーに保存します。ターミナルでそのフォルダーを開きます。
 
 ```bash
-sha256sum -c ASHLINE-0.1.0-linux-x86_64.tar.gz.sha256
-tar -xzf ASHLINE-0.1.0-linux-x86_64.tar.gz
+sha256sum -c ASHLINE-0.2.0-linux-x86_64.tar.gz.sha256
+tar -xzf ASHLINE-0.2.0-linux-x86_64.tar.gz
 ./ASHLINE/ASHLINE
 ```
 
-Wayland セッションではランチャーが Wayland を指定します。XWayland を使う場合は `./ASHLINE/ASHLINE --display-driver x11` と指定してください。ビルド中の変更は main ブランチにあり、試遊版に含まれる仕様は [v0.1.0 の説明](https://github.com/sh4869221b/ashline-tactics/tree/v0.1.0) で確認できます。
+Wayland セッションではランチャーが Wayland を指定します。XWayland を使う場合は `./ASHLINE/ASHLINE --display-driver x11` と指定してください。配布フォルダーの外にランチャーへのシンボリックリンクを置いて起動することもできます。
 
 ## 遊び方
 
