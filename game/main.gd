@@ -317,10 +317,22 @@ func _choose_action(next):
 		_update_hover(ui.mouse)
 
 func _find_cell(pos):
+	var role = battle.s.units[active].role
+	if action == "charge":
+		return world.pick(pos,false)
+	var tile = world.pick(pos,true,action == "skill" and role == 2)
+	var walking = action == "move" or (action == "skill" and role == 0)
+	# A bar can project directly over the next row. Never let its invisible
+	# hit area capture a reachable destination or a visible actor underneath.
+	if tile >= 0:
+		if battle.occupant(tile) >= 0:
+			return tile
+		if walking and battle.routes(active,action).cost.has(tile):
+			return tile
 	for id in ui.card_rects:
-		if ui.card_rects[id].has_point(pos):
+		if ui.card_rects[id].has_point(pos) and (not walking or id >= 4):
 			return battle.s.units[id].pos
-	return world.pick(pos,action != "charge",action == "skill" and battle.s.units[active].role == 2)
+	return tile
 
 func _update_hover(pos):
 	if page != "battle" or busy or modal or target >= 0:

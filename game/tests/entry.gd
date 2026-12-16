@@ -108,14 +108,23 @@ func run(controller,args):
 		_press(KEY_X)
 		_check(app.world.pick(app.world.screen(high_wall,0.56),false) == high_wall,"pick a lowered wall")
 		_press(KEY_X)
-		_click(app.world.screen(Board.at(5,11)))
-		_check(app.target == Board.at(5,11) and app.prediction.has("exposure"),"route exposure panel")
+		var next = Board.at(5,11)
+		var point = app.world.screen(next)
+		_check(app._find_cell(point) == next, "reachable tile under health bar")
+		_click(point)
+		if not _check(app.target == next and app.prediction.has("exposure"),"route exposure panel"):
+			printerr("Route selection: ",app.target," ",app.hovered," ",app.action)
+			_finish()
+			return
 		await _shot("08-route")
 		_press(KEY_ESCAPE)
 		_press(KEY_3)
 		_press(KEY_F)
 		_click(app.world.screen(app.battle.s.units[4].pos,0.7))
-		_check(app.prediction.has("chance"),"attack forecast")
+		if not _check(app.prediction.has("chance"),"attack forecast"):
+			printerr("Pulse selection: ",app.target," ",app.hovered," ",app.action)
+			_finish()
+			return
 		await _shot("09-pulse")
 		_press(KEY_ESCAPE)
 	_press(KEY_4)

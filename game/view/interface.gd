@@ -674,6 +674,8 @@ func _board():
 				draw_circle(at,18,INK)
 				_shield(at,11,MINT,grade==2)
 	var occupied = []
+	if ready and value.has("path"):
+		occupied.append(Rect2(world.screen(cell)-Vector2(21,19),Vector2(42,38)))
 	for unit in s.units:
 		# A newly announced reinforcement has no rig until its arrival event.
 		if unit.hp <= 0 or not world.rigs.has(unit.id):
