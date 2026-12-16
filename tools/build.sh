@@ -24,6 +24,8 @@ run_checked import .tools/godot --headless --path game --import
 if [ -e game/tests/suite.gd ]; then
     run_checked tests .tools/godot --headless --path game --script res://tests/suite.gd
     grep -q 'ASHLINE_TESTS_OK' out/tests.log
+    run_checked campaign .tools/godot --headless --path game --script res://tests/playthrough.gd
+    grep -q "ASHLINE_CAMPAIGN_OK" out/campaign.log
 fi
 run_checked export .tools/godot --headless --path game --export-release Linux "$bin/ashline.x86_64"
 test -s "$bin/ashline.pck"
