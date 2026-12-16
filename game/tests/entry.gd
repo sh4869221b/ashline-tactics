@@ -490,6 +490,29 @@ func _drill():
 		if i==0 and renders:
 			await _frame()
 			_click(app.world.screen(app.practice.position))
+		elif i==7 or i==10:
+			_press(KEY_3)
+			_press(KEY_F if i==7 else KEY_R)
+			if not _check(not app.aim.is_empty(),"live candidates in lesson "+str(i+1)): return
+			var options = app.aim.keys()
+			_press(KEY_LEFT)
+			_check(app.prediction.target==options[-1],"wrap to last legal target")
+			await _button("aim_next")
+			_check(app.prediction.target==options.front(),"wrap back to first with pointer")
+			for n in options.size():
+				var current = options[n]
+				_check(app.prediction==app.aim[current],"target and forecast move together")
+				_press(KEY_RIGHT)
+			if renders:
+				await _frame()
+				for id in options:
+					if app.ui.card_rects.has(id):
+						var pt = app.ui.card_rects[id].get_center()
+						_check(app._find_cell(pt)==app.aim[id].pos,"legal target can be picked by its card")
+			for n in options.size():
+				if app.practice.ready(app): break
+				_press(KEY_RIGHT)
+			if i==10: print("ASHLINE_TARGETS_OK pulse and reconnection")
 		elif i==2 or i==8:
 			await _button("practice_hint")
 		else:

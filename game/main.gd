@@ -41,6 +41,7 @@ var hovered = -1
 var target = -1
 var prediction = {}
 var action = "move"
+var aim = {}
 var grid = true
 var route_on = false
 var course = {}
@@ -307,6 +308,7 @@ func cancel_target():
 	_clear()
 
 func _clear():
+	aim = {}
 	action = "move"
 	target = -1
 	hovered = -1
@@ -486,6 +488,8 @@ func choose(key):
 		if key.begins_with("unit_"):
 			var n = key.get_slice("_",1).to_int()
 			_select(n,n==active)
+		elif key in ["aim_prev","aim_next"]:
+			_cycle_target(1 if key=="aim_next" else -1)
 		elif key.begins_with("act_"):
 			_choose_action(key.get_slice("_",1))
 		elif key == "echo":
@@ -531,6 +535,7 @@ func _choose_action(next):
 		return
 	_clear()
 	action = next
+	aim = battle.aim_choices(active,action)
 	var unit = battle.s.units[active]
 	if action in ["brace","watch","interact"] or (action == "skill" and unit.role == 1):
 		prediction = battle.forecast(active,action,unit.pos)
@@ -538,10 +543,34 @@ func _choose_action(next):
 	else:
 		_update_hover(ui.mouse)
 
+func _cycle_target(direction):
+	if aim.is_empty() or busy or modal or page!="battle": return
+	var slot = aim.keys().find(prediction.get("target",-1)) if target>=0 else -1
+	var at = posmod(slot+direction,aim.size()) if slot>=0 else (0 if direction>0 else aim.size()-1)
+	var pick = aim.values()[at]
+	target = pick.pos
+	hovered = target
+	prediction = pick
+	audio.cue("pick")
+	if prefs.follow:
+		var points = []
+		for k in [battle.s.units[active].pos,target]:
+			var foot = world.location(k)
+			points.append(foot)
+			points.append(foot+Vector3.UP*2.9)
+		var plan = playback.framing(points,world.target_focus,world.target_zoom,
+			world.target_yaw,world.pitch,world.cam.fov,ui.size.x/maxf(1.0,ui.size.y))
+		if not plan.is_empty():
+			world.target_zoom = plan.zoom
+			world.target_focus = plan.focus
+
 func _find_cell(pos):
 	var role = battle.s.units[active].role
 	if action == "charge":
 		return world.pick(pos,false)
+	for id in aim:
+		if ui.card_rects.has(id) and ui.card_rects[id].has_point(pos):
+			return aim[id].pos
 	var tile = world.pick(pos,true,action == "skill" and role == 2)
 	var walking = action == "move" or (action == "skill" and role == 0)
 	# A bar can project directly over the next row. Never let its invisible
@@ -588,6 +617,7 @@ func _click_cell(k):
 		return
 	if id >= 4 and action=="move":
 		action = "pulse"
+		aim = battle.aim_choices(active,action)
 	var p = battle.forecast(active,action,k)
 	prediction = p
 	hovered = k
@@ -964,6 +994,8 @@ func _key(code):
 			KEY_G: grid = not grid
 			KEY_X: world.set_cut(not world.cover_cut)
 			KEY_L: log_open = not log_open
+			KEY_LEFT: _cycle_target(-1)
+			KEY_RIGHT: _cycle_target(1)
 			KEY_TAB: _select(battle.next_ready(active),false)
 			KEY_ENTER: _execute()
 			KEY_Q: world.turn(-1)

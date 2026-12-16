@@ -877,9 +877,11 @@ func _board():
 		occupied.append(Rect2(world.screen(cell)-Vector2(35,37),Vector2(70,65)))
 	for unit in app.playback.visible_units(b):
 		# A newly announced reinforcement has no rig until its arrival event.
-		if unit.hp <= 0 or not world.rigs.has(unit.id):
+		var option = app.aim.get(unit.id,{}) if ready else {}
+		if (unit.hp <= 0 and not option.get("revive",false)) or not world.rigs.has(unit.id):
 			continue
-		var pt = world.cam.unproject_position(world.rigs[unit.id].position + Vector3.UP*(2.18 if unit.team==0 else 1.75))
+		var head = 0.84 if unit.hp==0 else (2.18 if unit.team==0 else 1.75)
+		var pt = world.cam.unproject_position(world.rigs[unit.id].position+Vector3.UP*head)
 		if pt.x < -40 or pt.x > screen_w+40 or pt.y<0 or pt.y>screen_h:
 			continue
 		var mine = unit.team == 0
@@ -894,7 +896,15 @@ func _board():
 		if s.carrier == unit.id: status = "記録筒"
 		if b.protected_core(unit): status = "保護膜"
 		if unit.has("echo"): status = "解除" if unit.mark else "反響波"
-		var rect = _badge(pt,bar_w,23.0 if status else 0.0,occupied)
+		var estimate = ""
+		if option.has("chance"):
+			estimate = "%d%%" % option.chance
+		elif option.has("restored"):
+			estimate = "復帰" if option.revive else "＋%d" % option.restored
+		elif option.has("tagged"):
+			estimate = "波解除" if option.interrupted else "標識"
+		var extra = (23.0 if status else 0.0)+(23.0 if estimate else 0.0)
+		var rect = _badge(pt,bar_w,extra,occupied)
 		var xx = rect.position.x+3
 		var yy = rect.end.y-19
 		card_rects[unit.id] = rect
@@ -916,6 +926,10 @@ func _board():
 		if status:
 			_rect(xx-2,yy-23,bar_w+4,22,INK)
 			_txt(status,xx,yy-22,13,GOLD,bar_w,1)
+		if estimate:
+			var edge = GOLD if highlight else MINT
+			_rect(xx-2,rect.position.y,bar_w+4,22,edge)
+			_txt(estimate,xx,rect.position.y,14,INK,bar_w,1)
 	if ready and app.practice:
 		app.practice.marker(self,app)
 	if app.float_label != "" and app.float_pos >= 0:
@@ -1144,7 +1158,18 @@ func _forecast(y):
 		_button("execute","取消  Esc" if cancel else "実行  Enter",x+677,y-59,172,39,true,true,"",17)
 	else:
 		_txt(text,x+14,y-54,17,col,834,1)
-	if selected:
+	if app.aim:
+		var idx = app.aim.keys().find(p.get("target",-1))+1 if selected else 0
+		var tx = x+870
+		var tone = GOLD if idx else MINT
+		_rect(tx,y-65,276,51,FADE)
+		_button("aim_prev","←",tx+5,y-59,52,39,false,true,"前の対象",20)
+		_button("aim_next","→",tx+219,y-59,52,39,false,true,"次の対象",20)
+		var note = "対象　%d / %d" % [idx,app.aim.size()] if idx else "対象　%d 件" % app.aim.size()
+		_txt(note,tx+58,y-64,16,tone,160,1)
+		_txt("Esc で取消" if idx else "左右キーで選択",tx+58,y-42,14,SOFT,160,1)
+		blockers.append(Rect2(tx,y-65,276,51))
+	elif selected:
 		_rect(x+870,y-65,226,51,FADE)
 		_txt("右クリックで取消",x+882,y-54,17,SOFT,202,1)
 	if b.site_near(u)>=0:

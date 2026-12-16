@@ -306,6 +306,28 @@ func forecast(id, action, pos):
 				p.interrupted += int(target.has("echo") and not target.mark)
 	return p
 
+# Only the explicit unit-targeting tools use the selector. Cache this
+# ordered set in the UI until a command or a new selection changes it.
+func aim_choices(id,action):
+	var choices = {}
+	if available(id,action): return choices
+	var role = s.units[id].role
+	if action!="pulse" and not (action=="skill" and role in [2,3]):
+		return choices
+	var tending = action=="skill" and role==2
+	var ordinary = {}
+	for unit in s.units:
+		if (unit.team==FRIEND)!=tending: continue
+		var p = forecast(id,action,unit.pos)
+		if not p.legal or p.target!=unit.id: continue
+		# A living unit standing over a fallen suit has priority on its cell.
+		if p.get("revive",false) or p.get("interrupted",0)>0:
+			choices[unit.id] = p
+		else:
+			ordinary[unit.id] = p
+	choices.merge(ordinary)
+	return choices
+
 func exposure(id, pos, path = [], silent = false):
 	var u = s.units[id].duplicate()
 	var threats = []

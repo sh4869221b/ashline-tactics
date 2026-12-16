@@ -21,6 +21,7 @@ func _initialize():
 		manual.keyboard(KEY_E)
 	verify(manual.example==0 and manual.page==1,"manual navigation wraps")
 	preload("res://tests/perks_test.gd").run(self)
+	preload("res://tests/target_test.gd").run(self)
 	results()
 	preload("res://tests/rig_test.gd").run(self)
 	preload("res://tests/weather_test.gd").run(self)
