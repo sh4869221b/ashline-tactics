@@ -1,0 +1,43 @@
+name: Linux build and playtest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify toolchain, test and export from a clean checkout
+        run: bash tools/build.sh
+      - name: Run the packaged game on an X11 display
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" bash tools/capture.sh
+      - name: Save screen captures and logs
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: game-checks
+          path: |
+            out/screens/
+            out/*.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Save verified Linux distribution
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ASHLINE-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

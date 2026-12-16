@@ -1,0 +1,10 @@
+# Godot editor state and local build products
+game/.godot/
+.tools/
+out/
+dist/
+__pycache__/
+*.tmp
+*.log
+*.swp
+.DS_Store
