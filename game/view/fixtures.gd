@@ -11,7 +11,7 @@ const PAINT = "deb46b"
 const OFFWHITE = "d2cdbc"
 const RUST = "975a3f"
 
-static func make(kind,variant,material,join_end = 0):
+static func make(kind,variant,material,join_end = 0,former = ""):
 	var g = G.new()
 	match kind:
 		"wall":
@@ -26,7 +26,7 @@ static func make(kind,variant,material,join_end = 0):
 		"case": _case(g,variant)
 		"barrier": _barrier(g,variant)
 		"planter": _planter(g,variant)
-		"rubble": _rubble(g,variant)
+		"rubble": preload("res://view/fracture.gd").draw(g,variant,former,join_end)
 	return g.mesh(material)
 
 static func _wall(g,v):
@@ -141,15 +141,3 @@ static func _planter(g,v):
 		for j in 3:
 			var q = p+Vector3(rng.randf_range(-0.22,0.22),rng.randf_range(0.1,0.55),rng.randf_range(-0.22,0.22))
 			g.beam(p,q,0.018,0.072,["667147","566440","98915b","8f8955"][rng.randi()%4])
-
-static func _rubble(g,v):
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 7703+v
-	for i in 26:
-		var p = Vector3(rng.randf_range(-0.9,0.9),0.07,rng.randf_range(-0.84,0.84))
-		var r = rng.randf_range(0.11,0.46)
-		var rot = Basis(Y,rng.randf()*TAU)*Basis(X,rng.randf_range(-0.48,0.48))
-		g.box(p,Vector3(r,0.38*r,0.69*r),["757573","959185","514c44","625d50",RUST][i%5],rot)
-	for j in 4:
-		var a = Vector3(rng.randf_range(-0.72,0.72),0.09,rng.randf_range(-0.72,0.72))
-		g.beam(a,a+Vector3(0.41,0.09,-0.34),0.04,0.04,IRON)

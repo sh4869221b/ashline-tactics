@@ -27,6 +27,7 @@ var hit_boxes = {}
 var rigs = {}
 var assets = {}
 var prototypes = {}
+var legacy_layout = []
 var docks
 var atmosphere
 var flights
@@ -193,6 +194,17 @@ func _environment(weather):
 func location(cell):
 	return Board.world(battle.s.cells,cell)
 
+func _remnant(cell,k):
+	if cell.kind!="rubble":
+		return ""
+	if cell.has("former"):
+		return cell.former
+	# v0.1.0 saved a broken tile without its original material. Rebuild its
+	# appearance from the district plan without editing the player's save.
+	if legacy_layout.is_empty():
+		legacy_layout = Board.new().generate(battle.s.stage).cells
+	return legacy_layout[k].kind
+
 func _fixture(k):
 	var cell = battle.s.cells[k]
 	if cell.kind in ["floor","pool"]:
@@ -201,9 +213,10 @@ func _fixture(k):
 		fixtures[k].queue_free()
 	var style = (k*31+battle.s.stage*17+int(k/Board.W)*3)%4
 	var join_end = cell.get("join_end",0)
-	var key = cell.kind+str(style)+str(join_end)
+	var former = _remnant(cell,k)
+	var key = cell.kind+str(style)+str(join_end)+former
 	if not prototypes.has(key):
-		prototypes[key] = Props.make(cell.kind,style,null,join_end)
+		prototypes[key] = Props.make(cell.kind,style,null,join_end,former)
 	var obj = MeshInstance3D.new()
 	obj.mesh = prototypes[key]
 	obj.material_override = metal

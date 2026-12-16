@@ -157,7 +157,10 @@ func run(controller,args):
 		_press(KEY_ESCAPE)
 		_check(app.ui.visible and old_focus == app.world.target_focus and app.target == target,"pending breach survives inspection")
 		await _frame()
-	_press(KEY_ENTER)
+	if renders and OS.get_environment("ASHLINE_PRESS_SHOTS")=="1":
+		await _breach_on_camera(target)
+	else:
+		_press(KEY_ENTER)
 	_check(app.battle.s.cells[target].kind=="rubble","breach resolved")
 	await _shot("05-aftermath")
 	_press(KEY_ESCAPE)
@@ -205,6 +208,38 @@ func run(controller,args):
 	if press and not failed:
 		await _survey()
 	_finish()
+
+func _breach_on_camera(target):
+	var w = app.world
+	w.target_focus = w.location(target)+Vector3(-0.39,0.87,0)
+	w.target_yaw = 0.61
+	w.target_zoom = 8.14
+	w.pitch = 0.603
+	w.snap()
+	app.ui.visible = false
+	app.prefs.speed = 0
+	Engine.time_scale = 0.34
+	_press(KEY_ENTER)
+	var start = Time.get_ticks_msec()
+	while app.busy and app.fx.fragments.is_empty() and Time.get_ticks_msec()-start<12000:
+		await _frame()
+	if _check(not app.fx.fragments.is_empty(),"fragments on contact"):
+		var until = Time.get_ticks_msec()+188
+		while Time.get_ticks_msec()<until and not app.fx.fragments.is_empty():
+			await _frame()
+		await _shot("34-collapse",false)
+	Engine.time_scale = 1.0
+	while (app.busy or not app.fx.fragments.is_empty()) and Time.get_ticks_msec()-start<21000:
+		await _frame()
+	_check(not app.busy and app.fx.fragments.is_empty(),"transient effects retired")
+	_check(not w.hit_boxes.has(target) and w.fixtures[target].name.begins_with("rubble"),"collision proxy removed")
+	w.target_zoom = 6.14
+	w.pitch = 0.621
+	w.snap()
+	await _shot("35-breach",false)
+	app.prefs.speed = 2
+	app.ui.visible = true
+	w.home()
 
 # Losing a mission, retrying and winning should leave exactly one reward.
 # Use the same keyboard events and on-screen buttons on both window systems.

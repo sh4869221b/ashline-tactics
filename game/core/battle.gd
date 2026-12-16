@@ -501,6 +501,7 @@ func _charge(u,p):
 	var broken = []
 	for k in p.cells:
 		if Board.strength(s.cells[k]) > 0:
+			s.cells[k].former = s.cells[k].kind
 			s.cells[k].kind = "rubble"
 			broken.append(k)
 	s.destroyed += broken.size()

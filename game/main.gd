@@ -142,6 +142,8 @@ func _build_world(model):
 	world.sun.shadow_enabled = prefs.shadows
 	world.atmosphere.visible = prefs.weather
 	fx = Effects.new()
+	fx.grain = assets.grain
+	fx.deck = model.s.cells
 	world.add_child(fx)
 
 # Slot 01 keeps the first release's filename. Test profiles always use
@@ -587,9 +589,9 @@ func _play_events(list):
 				fx.ripple(dest,Desk.GOLD,3.45,0.33*pace)
 				for k in event.broken:
 					world._fixture(k)
-					fx.shatter(world.location(k),dest)
+					fx.shatter(world.location(k),dest,battle.s.cells[k].former,pace)
 				if event.broken.is_empty():
-					fx.shatter(dest,dest,8)
+					fx.shatter(dest,dest,"",pace)
 				await get_tree().create_timer(0.28*pace).timeout
 			"hurt":
 				rig.impact = 1.0

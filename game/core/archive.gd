@@ -196,6 +196,8 @@ func valid(data):
 			return false
 		if not (cell.get("inside") is bool) or not (cell.get("kind") is String) or not Board.NAMES.has(cell.kind):
 			return false
+		if cell.has("former") and (cell.kind!="rubble" or cell.former not in Board.BLOCKS+Board.SHORT):
+			return false
 		if cell.level>2 or cell.axis>3 or cell.get("join_end",0) not in [-1,0,1]:
 			return false
 	return _units_ok(b,c) and _goals_ok(b) and _records_ok(b)
