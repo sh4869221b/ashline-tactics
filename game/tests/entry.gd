@@ -265,8 +265,8 @@ func run(controller,args):
 		_click(app.world.screen(tile))
 	else:
 		app._click_cell(tile)
-	_press(KEY_ENTER)
-	_check(app.battle.s.units[0].pos==tile,"movement")
+	_press(KEY_KP_ENTER)
+	_check(app.battle.s.units[0].pos==tile,"keypad Enter confirms movement")
 	await _follow_enemy()
 	_check(app.battle.s.round==2,"opposition turn")
 	if renders:
@@ -442,6 +442,8 @@ func _profiles():
 	_check(app.modal=="replace","used slot asks before replacement")
 	_press(KEY_ENTER)
 	_check(app.page=="title" and app.modal=="replace","Enter alone cannot replace progress")
+	_press(KEY_KP_ENTER)
+	_check(app.page=="title" and app.modal=="replace","keypad Enter alone cannot replace progress")
 	_press(KEY_ESCAPE)
 	_check(app.archive.read_save()==original,"cancel replacement")
 	await _button("profiles")
