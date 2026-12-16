@@ -192,6 +192,8 @@ func house(x,z,w,d,doors):
 			if (i == 0 or j == 0 or i == w-1 or j == d-1) and not [i,j] in doors:
 				cell.kind = "wall"
 				cell.axis = 0 if j == 0 or j == d-1 else 1
+				if (i == 0 or i == w-1) and cell.axis == 0:
+					cell.join_end = 1 if j == 0 else -1
 
 func scatter(items):
 	for entry in items:

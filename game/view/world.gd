@@ -42,6 +42,22 @@ var hero = 0
 var quality = 1
 var cover_cut = false
 var wind = 0.0
+var shadows = {}
+var shadow_mat
+
+func _contact(parent,scale_x,scale_z):
+	if not shadow_mat:
+		shadow_mat = ShaderMaterial.new()
+		shadow_mat.shader = preload("res://view/contact.gdshader")
+	var plane = PlaneMesh.new()
+	plane.size = Vector2(scale_x,scale_z)
+	var contact = MeshInstance3D.new()
+	contact.mesh = plane
+	contact.material_override = shadow_mat
+	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact.position.y = 0.046
+	parent.add_child(contact)
+	return contact
 
 func setup(model):
 	battle = model
@@ -71,10 +87,10 @@ func _environment(weather):
 	env.background_color = Color(style[0])
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(style[1])
-	env.ambient_light_energy = 0.68 if weather != "night" else 0.61
+	env.ambient_light_energy = 0.54 if weather != "night" else 0.61
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
+	env.tonemap_exposure = 0.91
 	env.tonemap_white = 5.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -85,13 +101,13 @@ func _environment(weather):
 	env.fog_depth_end = 101.0 if weather != "mist" else 83.0
 	env.fog_depth_curve = 1.7
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.91
+	env.adjustment_contrast = 1.01
+	env.adjustment_saturation = 1.03
 	add_child(world)
 	sun = DirectionalLight3D.new()
 	sun.name = "Quay light"
 	sun.light_color = Color(style[2])
-	sun.light_energy = style[5]
+	sun.light_energy = style[5] * 0.73
 	sun.rotation_degrees = Vector3(style[3],style[4],0)
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.045
@@ -103,7 +119,7 @@ func _environment(weather):
 	add_child(sun)
 	var fill = DirectionalLight3D.new()
 	fill.light_color = Color("a4d6f9")
-	fill.light_energy = 0.34
+	fill.light_energy = 0.20
 	fill.rotation_degrees = Vector3(-24,135,0)
 	add_child(fill)
 	var noise = FastNoiseLite.new()
@@ -145,9 +161,10 @@ func _fixture(k):
 	if fixtures.has(k):
 		fixtures[k].queue_free()
 	var style = (k*31+battle.s.stage*17+int(k/Board.W)*3)%4
-	var key = cell.kind+str(style)
+	var join_end = cell.get("join_end",0)
+	var key = cell.kind+str(style)+str(join_end)
 	if not prototypes.has(key):
-		prototypes[key] = Props.make(cell.kind,style,metal)
+		prototypes[key] = Props.make(cell.kind,style,metal,join_end)
 	var obj = MeshInstance3D.new()
 	obj.mesh = prototypes[key]
 	obj.position = location(k)
@@ -155,12 +172,19 @@ func _fixture(k):
 	obj.name = cell.kind+str(k)
 	add_child(obj)
 	fixtures[k] = obj
+	var size = Vector2(3.05,2.59)
+	if cell.kind == "wall" or cell.kind == "barrier":
+		size = Vector2(3.13,1.89)
+	if cell.kind == "rubble":
+		size = Vector2(2.52,2.38)
+	shadows[k] = _contact(obj,size.x,size.y)
 
 func _actor(unit):
 	var rig = Actor.new().setup(unit,actor_mat)
 	rig.position = location(unit.pos)
 	add_child(rig)
 	rigs[unit.id] = rig
+	_contact(rig,1.32 if unit.team == 0 else 2.42,1.24 if unit.team == 0 else 2.42)
 
 func _objectives():
 	for k in battle.s.sites:
@@ -187,6 +211,7 @@ func sync():
 		var a = rigs[u.id]
 		a.position = location(u.pos)
 		a.disabled = u.hp <= 0
+		a.visible = true
 		a.at_cover = false
 		for k in Board.adjacent(u.pos):
 			if Board.strength(s.cells[k]) > 0:
@@ -228,7 +253,7 @@ func portrait(id = 0):
 	time = 0.0
 	for k in rigs:
 		rigs[k].visible = k == id or rigs[k].team == 1
-	rigs[id].facing = PI+1.13
+	rigs[id].facing = PI-0.23
 	rigs[id].rotation.y = rigs[id].facing
 	rigs[id].at_cover = false
 	_update_camera()
@@ -260,12 +285,12 @@ func _update_camera():
 		var pos = rigs[hero].position
 		var dir = Vector3(0.45+0.08*sin(time*0.12),0,1.0).normalized()
 		var right = Vector3(dir.z,0,-dir.x)
-		var aim = pos + Y*1.14 - right*0.81
-		cam.position = aim + dir*3.15+Y*(0.24+0.045*sin(time*0.35))
+		var aim = pos + Y*1.26 - right*0.73
+		cam.position = aim + dir*2.52+Y*(0.14+0.045*sin(time*0.35))
 		cam.look_at(aim,Y)
 		env.fog_depth_begin = 3.4
-		env.fog_depth_end = 64.0
-		env.fog_depth_curve = 0.74
+		env.fog_depth_end = 46.0
+		env.fog_depth_curve = 0.95
 	else:
 		var dist = zoom*0.5/tan(deg_to_rad(cam.fov)*0.5)
 		var dir = Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))

@@ -11,10 +11,16 @@ const PAINT = "deb46b"
 const OFFWHITE = "d2cdbc"
 const RUST = "975a3f"
 
-static func make(kind,variant,material):
+static func make(kind,variant,material,join_end = 0):
 	var g = G.new()
 	match kind:
-		"wall": _wall(g,variant)
+		"wall":
+			_wall(g,variant)
+			if join_end:
+				g.box(Vector3(0,1.56,0.63*join_end),Vector3(0.55,3.12,0.81),"858981")
+				g.box(Vector3(0,3.13,0.63*join_end),Vector3(0.61,0.17,0.81),IRON)
+				g.box(Vector3(0,3.236,0.63*join_end),Vector3(0.65,0.045,0.81),"747d7a")
+				g.box(Vector3(0,0.12,0.63*join_end),Vector3(0.66,0.24,0.81),"52524b")
 		"freight": _freight(g,variant)
 		"pillar": _pillar(g,variant)
 		"case": _case(g,variant)

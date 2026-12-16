@@ -33,7 +33,7 @@ void fragment() {
 		dust += (stain-0.56) * 0.26;
 	}
 	float wet = smoothstep(0.33,0.69,patch*0.73+grain*0.27)*rain*max(0.0,n.y);
-	float rough = clamp(finish,0.23,0.96);
+	float rough = clamp(finish,0.23,0.84);
 	if(paving && n.y>0.75) {
 		// Narrow tar seams, mineral flecks and low pools along the street.
 		vec2 seam = abs(fract((wp.xz+vec2(0.002,0.001))/2.05)-vec2(0.5));
@@ -41,13 +41,15 @@ void fragment() {
 		dust -= smoothstep(0.479,0.5,edge)*0.19;
 		dust += (fine-0.5)*0.24+(patch-0.5)*0.26;
 		wet = smoothstep(0.44,0.56,0.78*patch+0.22*grain)*rain;
-		base = mix(base,base*vec3(0.74,0.85,0.94),wet);
+		base = mix(base,base*vec3(0.6,0.73,0.85),wet)*0.82;
 		rough = mix(0.86,0.15,wet);
 	} else {
-		rough = mix(rough,rough*0.51,wet);
+		rough = mix(rough,rough*0.48,wet);
+		base *= 0.88;
 	}
 	if(tailored) {
-		dust *= 0.34;
+		dust *= 0.75;
+		base *= 0.96;
 	}
 	ALBEDO = base * max(0.44,1.0+dust);
 	METALLIC = finish < 0.45 ? 0.38 : 0.035;

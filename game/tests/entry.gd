@@ -1,0 +1,138 @@
+extends RefCounted
+
+# Executed by the packaged application only with explicit QA flags.
+# Tests use their own save basename and never touch a campaign in progress.
+const Board = preload("res://core/board.gd")
+var app
+var renders = false
+var failed = false
+var folder = ""
+
+func _check(condition,what):
+	if not condition:
+		failed = true
+		printerr("Entry check failed: ",what)
+	return condition
+
+func _frame():
+	await app.get_tree().process_frame
+	if renders:
+		await RenderingServer.frame_post_draw
+
+func _shot(tag):
+	if not renders:
+		return
+	app.toast_time = 0.0
+	app.ui.mouse = Vector2(-100,-100)
+	await _frame()
+	var img = app.get_viewport().get_texture().get_image()
+	if not _check(img != null and img.get_width() >= 1024,tag+" frame"):
+		return
+	_check(img.save_png(folder.path_join(tag+".png")) == OK,tag+" png")
+	print("CAPTURE ",tag)
+
+func _click(pos):
+	var motion = InputEventMouseMotion.new()
+	motion.position = pos
+	app.get_viewport().push_input(motion,true)
+	for pressed in [true,false]:
+		var click = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = pos
+		app.get_viewport().push_input(click,true)
+
+func _press(key):
+	for pressed in [true,false]:
+		var e = InputEventKey.new()
+		e.keycode = key
+		e.pressed = pressed
+		app.get_viewport().push_input(e,true)
+
+func _button(key):
+	if renders:
+		await _frame()
+		var point = app.ui.center_of(key)
+		if not _check(point.x > 0,"control "+key):
+			return
+		_click(point)
+	else:
+		app.choose(key)
+
+func run(controller,args):
+	app = controller
+	renders = "--capture" in args
+	folder = OS.get_environment("ASHLINE_SCREEN_DIR")
+	if renders and folder.is_empty():
+		printerr("Set ASHLINE_SCREEN_DIR for an isolated render test")
+		app.get_tree().quit(2)
+		return
+	app.prefs.speed = 2
+	await _shot("01-title")
+	await _button("new")
+	await _button("difficulty_1")
+	if not _check(app.page=="base","new campaign"):
+		_finish()
+		return
+	await _button("person_4")
+	await _button("swap")
+	_check(app.campaign.squad[0]==4,"reserve active")
+	await _button("person_0")
+	await _button("swap")
+	await _shot("02-operations")
+	await _button("deploy")
+	if not _check(app.page=="battle","deployment"):
+		_finish()
+		return
+	await _shot("03-district")
+	_press(KEY_4)
+	_press(KEY_B)
+	var target = Board.at(7,8)
+	if renders:
+		_click(app.world.screen(target))
+	else:
+		app._click_cell(target)
+	_check(app.target==target and app.action=="charge","forecast")
+	await _shot("04-breach")
+	_press(KEY_ENTER)
+	_check(app.battle.s.cells[target].kind=="rubble","breach resolved")
+	await _shot("05-aftermath")
+	_press(KEY_ESCAPE)
+	await _button("leave")
+	await _button("confirm")
+	if not _check(app.page=="title","save and leave"):
+		_finish()
+		return
+	await _button("resume")
+	if not _check(app.page=="battle","resume"):
+		_finish()
+		return
+	_check(app.battle.s.cells[target].kind=="rubble" and app.battle.s.units[3].charges==1,"destruction persists")
+	_press(KEY_1)
+	var tile = Board.at(5,11)
+	if renders:
+		_click(app.world.screen(tile))
+	else:
+		app._click_cell(tile)
+	_press(KEY_ENTER)
+	_check(app.battle.s.units[0].pos==tile,"movement")
+	_press(KEY_SPACE)
+	_press(KEY_ENTER)
+	_check(app.battle.s.round==2,"opposition turn")
+	if renders:
+		app.world.target_zoom = 16.4
+		app.world.target_focus = app.world.location(Board.at(7,9))
+		app.world.pitch = 0.71
+		app.world.snap()
+		await _shot("06-close")
+		_press(KEY_F1)
+		await _shot("07-guide")
+	_finish()
+
+func _finish():
+	for ext in [".json",".bak",".new"]:
+		if FileAccess.file_exists(app.archive.base+ext):
+			DirAccess.remove_absolute(app.archive.base+ext)
+	if not failed:
+		print("ASHLINE_CAPTURE_OK" if renders else "ASHLINE_SMOKE_OK")
+	app.get_tree().quit(1 if failed else 0)
