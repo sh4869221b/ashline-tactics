@@ -321,14 +321,17 @@ func _pad_press(button):
 		app.get_viewport().push_input(event,true)
 
 func _pad_pick(key):
-	await _frame()
+	for frame in 3:
+		await _frame()
+		if not app.pad.current_options(app).is_empty():
+			break
 	var options = app.pad.current_options(app)
 	for i in options.size():
 		if options[app.pad.focus_index(app,options)][0]==key:
 			_pad_press(JOY_BUTTON_A)
 			return true
 		_pad_press(JOY_BUTTON_DPAD_DOWN)
-	return _check(false,"controller can reach "+key)
+	return _check(false,"controller can reach %s (%s/%s, options %s, focus %s)" % [key,app.page,app.modal,options.map(func(item): return item[0]),app.pad.selected])
 
 func _controller():
 	app.profile_root += "-controller"
@@ -369,6 +372,7 @@ func _controller():
 	_pad_press(JOY_BUTTON_B)
 	_check(app.modal=="" and app.battle.s.round==1,"controller cancels end turn")
 	_pad_press(JOY_BUTTON_START)
+	_check(app.modal=="pause","controller opens pause menu")
 	if not await _pad_pick("leave"):
 		return
 	if not await _pad_pick("confirm"):
