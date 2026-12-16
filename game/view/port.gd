@@ -13,6 +13,14 @@ const WORN = "bca97e"
 const YELLOW = "d7a451"
 var rng = RandomNumberGenerator.new()
 
+# The signature is based on the actual saved terrain, including older maps.
+# Clearing a wall or obstacle never changes the elevation or the embedded steps.
+static func signature(state):
+	var cells = PackedInt32Array([state.stage])
+	for cell in state.cells:
+		cells.append(cell.level*4 + 2*int(cell.inside) + int(cell.kind=="pool"))
+	return cells
+
 func create(parent,state,road,mat,water):
 	rng.seed = state.stage*2457+420
 	var deck = G.new()
@@ -60,7 +68,7 @@ func create(parent,state,road,mat,water):
 					details.pipe(Vector3(0,0.14,0.10),Vector3(0,0.20,0.10),0.137,0.137,YELLOW,10)
 			else:
 				details.box(Vector3(0,-0.055,0.006),Vector3(2.044,0.114,0.11),WORN)
-				if cell.level - state.cells[j].level == 1 and Board.walkable(cell) and Board.walkable(state.cells[j]):
+				if cell.level - state.cells[j].level == 1:
 					for i in 5:
 						details.box(Vector3(0,-0.12-i*0.225,0.062+i*0.11),Vector3(1.02,0.117,0.135),STEEL)
 						details.box(Vector3(0,-0.055-i*0.225,0.065+i*0.11),Vector3(1.025,0.028,0.124),CONCRETE)

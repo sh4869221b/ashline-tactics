@@ -24,7 +24,10 @@ var sun
 var fixtures = {}
 var hit_boxes = {}
 var rigs = {}
+var assets = {}
 var prototypes = {}
+var docks
+var layout_key = PackedInt32Array()
 var markers = []
 var actor_mat
 var road_mat
@@ -60,8 +63,13 @@ func _contact(parent,scale_x,scale_z):
 	parent.add_child(contact)
 	return contact
 
-func setup(model):
+func setup(model,library = {},previous = null):
 	battle = model
+	assets = library
+	if not assets.has("rigs"):
+		assets.rigs = {}
+		assets.props = {}
+	prototypes = assets.props
 	var stage = battle.s.stage
 	cam = Camera3D.new()
 	cam.near = 0.08
@@ -69,7 +77,18 @@ func setup(model):
 	add_child(cam)
 	cam.current = true
 	_environment(Data.OPS[stage].weather)
-	Layout.new().create(self,battle.s,road_mat,metal,water)
+	# A briefing and its deployment use the same fixed terrain. Transfer
+	# only the quay. Units, objectives and destructible cover stay separate.
+	layout_key = Layout.signature(battle.s)
+	if previous and previous.layout_key == layout_key:
+		docks = previous.docks
+		docks.reparent(self,false)
+		previous.docks = null
+	else:
+		docks = Node3D.new()
+		docks.name = "Quayside"
+		add_child(docks)
+		Layout.new().create(docks,battle.s,road_mat,metal,water)
 	for k in Board.SIZE:
 		_fixture(k)
 	for u in battle.s.units:
@@ -78,6 +97,16 @@ func setup(model):
 	home()
 	sync()
 	return self
+
+func _surface_noise():
+	var noise = FastNoiseLite.new()
+	noise.seed = 8841
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.027
+	noise.fractal_octaves = 6
+	var tile = noise.get_seamless_image(256,256,false,false,0.16,true)
+	tile.generate_mipmaps()
+	return ImageTexture.create_from_image(tile)
 
 func _environment(weather):
 	var style = STYLE[weather]
@@ -123,14 +152,9 @@ func _environment(weather):
 	fill.light_energy = 0.20
 	fill.rotation_degrees = Vector3(-24,135,0)
 	add_child(fill)
-	var noise = FastNoiseLite.new()
-	noise.seed = 8841
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.027
-	noise.fractal_octaves = 6
-	var tile = noise.get_seamless_image(256,256,false,false,0.16,true)
-	tile.generate_mipmaps()
-	var grain = ImageTexture.create_from_image(tile)
+	if not assets.has("grain"):
+		assets.grain = _surface_noise()
+	var grain = assets.grain
 	metal = ShaderMaterial.new()
 	metal.shader = SURFACE
 	metal.set_shader_parameter("grit",grain)
@@ -166,9 +190,10 @@ func _fixture(k):
 	var join_end = cell.get("join_end",0)
 	var key = cell.kind+str(style)+str(join_end)
 	if not prototypes.has(key):
-		prototypes[key] = Props.make(cell.kind,style,metal,join_end)
+		prototypes[key] = Props.make(cell.kind,style,null,join_end)
 	var obj = MeshInstance3D.new()
 	obj.mesh = prototypes[key]
+	obj.material_override = metal
 	obj.position = location(k)
 	obj.rotation.y = cell.axis*PI*0.5
 	obj.name = cell.kind+str(k)
@@ -182,7 +207,7 @@ func _fixture(k):
 	shadows[k] = _contact(obj,size.x,size.y)
 
 func _actor(unit):
-	var rig = Actor.new().setup(unit,actor_mat)
+	var rig = Actor.new().setup(unit,actor_mat,assets.rigs)
 	rig.position = location(unit.pos)
 	add_child(rig)
 	rigs[unit.id] = rig

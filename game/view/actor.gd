@@ -15,6 +15,7 @@ const BONE = "d7d9cf"
 const GLASS = "102c3c"
 const BLACK = "19242a"
 var mat
+var meshes = {}
 var team = 0
 var role = 0
 var tone = Color.WHITE
@@ -36,11 +37,15 @@ var facing = 0.0
 var actor_id = 0
 var on_display = false
 
-func setup(unit,material):
+func setup(unit,material,library = {}):
 	mat = material
 	actor_id = unit.id
 	team = unit.team
 	role = unit.role
+	var kind = Vector2i(team,role)
+	if not library.has(kind):
+		library[kind] = {}
+	meshes = library[kind]
 	clock = float(unit.id)*4.37
 	name = "Operator%d" % actor_id if team == 0 else "Machine%d" % actor_id
 	torso = Node3D.new()
@@ -57,10 +62,31 @@ func setup(unit,material):
 	_animate(0)
 	return self
 
+# Rigid parts share immutable vertex buffers. Poses, transforms and
+# weather-dependent materials belong to the current instance.
+func _mount(parent,tag,make_part,side = 0):
+	var key = tag+str(side)
+	if not meshes.has(key):
+		meshes[key] = make_part.call() if not side else make_part.call(side)
+	var obj = MeshInstance3D.new()
+	obj.mesh = meshes[key]
+	obj.material_override = mat
+	obj.name = tag
+	parent.add_child(obj)
+
 func _operator():
 	tone = Color(Data.ROLES[role].tone)
 	paint = [Color("526f72"),Color("756a57"),Color("aab7b3"),Color("5c6071")][role]
 	bulk = [0.95,1.13,0.99,1.05][role]
+	_mount(torso,"Harness",_harness)
+	_mount(helmet,"Visor",_head)
+	helmet.position = Vector3(0,0.603,-0.038)
+	helmet.scale = Vector3.ONE*0.938
+	for side in [-1,1]:
+		_leg(side)
+		_arm(side)
+
+func _harness():
 	var b = bulk
 	var g = G.new()
 	# Flexible pressure layer and articulated waist.
@@ -81,11 +107,7 @@ func _operator():
 		tone.darkened(0.46) if role == 0 else FABRIC,18)
 	g.pipe(Y*0.596,Y*0.611,0.134,0.133,tone.darkened(0.18),18)
 	_pack(g)
-	g.spawn(torso,mat,"Harness")
-	_head()
-	for side in [-1,1]:
-		_leg(side)
-		_arm(side)
+	return g.mesh()
 
 func _pack(g):
 	# A sealed power pack with a different profile for each field specialty.
@@ -120,9 +142,7 @@ func _pack(g):
 func _head():
 	var g = G.new()
 	Gear.hood(g,role,paint,tone)
-	g.spawn(helmet,mat,"Visor")
-	helmet.position = Vector3(0,0.603,-0.038)
-	helmet.scale = Vector3.ONE*0.938
+	return g.mesh()
 
 func _leg(side):
 	var hip = Node3D.new()
@@ -131,40 +151,51 @@ func _leg(side):
 	var knee = Node3D.new()
 	hip.add_child(knee)
 	knee.position = Vector3(0.052*side,-0.409,-0.065)
-	limbs.append([hip,knee,side])
+	var foot = Node3D.new()
+	knee.add_child(foot)
+	foot.position = Vector3(0.03*side,-0.358,0.076)
+	limbs.append([hip,knee,side,foot])
+	_mount(hip,"Trouser",_trouser,side)
+	_mount(knee,"Shin",_shin,side)
+	_mount(foot,"Boot",_boot)
+
+func _trouser(side):
 	var g = G.new()
-	var thigh = knee.position
+	var thigh = Vector3(0.052*side,-0.409,-0.065)
 	g.pipe(Vector3.ZERO,thigh,0.117*bulk,0.087,FABRIC,13)
 	for f in [0.44,0.74]:
 		g.pipe(thigh*f,thigh*(f+0.081),0.111*bulk,0.108*bulk,STRAP,12)
 	g.box(thigh*0.54+X*0.081*side,Vector3(0.081,0.184,0.161),paint.darkened(0.11),Basis(Z,0.11*side))
 	g.box(thigh*0.5+X*0.126*side,Vector3(0.02,0.043,0.143),STRAP)
-	g.spawn(hip,mat,"Trouser")
-	g = G.new()
+	return g.mesh()
+
+func _shin(side):
+	var g = G.new()
 	var ankle = Vector3(0.03*side,-0.358,0.076)
 	g.pipe(Vector3.ZERO,ankle,0.088,0.069,FABRIC,12)
 	g.oval(Vector3(0,-0.022,-0.061),Vector3(0.101,0.112,0.079),paint,10)
 	g.box(Vector3(0,-0.166,-0.048),Vector3(0.132,0.179,0.074),paint.darkened(0.13),Basis(X,-0.15))
 	g.pipe(ankle*0.7,ankle*0.81,0.084,0.082,STRAP)
-	var foot = Node3D.new()
-	knee.add_child(foot)
-	foot.position = ankle
-	limbs[-1].append(foot)
-	g.spawn(knee,mat,"Shin")
-	g = G.new()
+	return g.mesh()
+
+func _boot():
+	var g = G.new()
 	g.oval(Vector3(0,-0.035,-0.044),Vector3(0.086,0.077,0.147),BOOTS)
 	g.panel(Vector3(0,-0.087,-0.052),Vector3(0.162,0.044,0.289),BLACK,0.013,0.004)
 	g.panel(Vector3(0,-0.046,-0.15),Vector3(0.154,0.053,0.092),LINING,0.014,0.004)
 	for i in 5:
 		g.box(Vector3(0,-0.106,-0.158+i*0.054),Vector3(0.151,0.013,0.025),BOOTS)
 		g.box(Vector3(0,0.022-i*0.008,-0.042-i*0.015),Vector3(0.115,0.009,0.008),STRAP)
-	g.spawn(foot,mat,"Boot")
+	return g.mesh()
 
 func _arm(side):
 	var shoulder = Node3D.new()
 	torso.add_child(shoulder)
 	shoulder.position = Vector3(0.224*bulk*side,0.457,-0.018)
 	arms.append([shoulder,side])
+	_mount(shoulder,"Sleeve",_sleeve,side)
+
+func _sleeve(side):
 	var g = G.new()
 	var elbow = Vector3(0.049*side,-0.282,0.028)
 	var hand = Vector3(-0.084*side,-0.363,-0.262)
@@ -176,13 +207,28 @@ func _arm(side):
 	g.pipe(elbow.lerp(hand,0.23),elbow.lerp(hand,0.77),0.09,0.078,paint,12)
 	g.pipe(elbow.lerp(hand,0.76),elbow.lerp(hand,0.88),0.078,0.073,LINING,12)
 	Gear.sleeves(g,side,elbow,hand,bulk,paint,tone)
-	g.spawn(shoulder,mat,"Sleeve")
+	return g.mesh()
 
 func _machine():
-	var g = G.new()
 	tone = Color("ff6245")
 	paint = [Color("8b5645"),Color("b66a42"),Color("665758"),Color("ac513d")][role]
 	bulk = [0.76,0.68,0.95,1.11][role]
+	_mount(torso,"Shell",_shell)
+	_mount(helmet,"Sensor",_sensor)
+	helmet.position = Vector3(0,0.037,-0.407)
+	torso.scale = Vector3.ONE*bulk
+	var count = 6 if role >= 2 else 4
+	for i in count:
+		var leg = Node3D.new()
+		add_child(leg)
+		var ang = TAU*(i+0.5)/count
+		leg.rotation.y = ang
+		leg.scale = Vector3.ONE*bulk
+		_mount(leg,"Strut",_strut)
+		limbs.append([leg,ang,1 if i%2 else -1])
+
+func _shell():
+	var g = G.new()
 	var shine = G.tone(tone,0.035)
 	g.lathe(Vector3.ZERO,[[-0.29,0.27,0.28],[-0.23,0.376,0.39],[0.13,0.405,0.47],
 		[0.185,0.34,0.42]],G.tone("31353a",0.35),12)
@@ -205,36 +251,31 @@ func _machine():
 			var vec = Vector3(cos(TAU*i/8),0,sin(TAU*i/8))
 			g.pipe(vec*0.21+Y*0.31,vec*0.41+Y*0.71,0.04,0.034,TRIM,7)
 			g.oval(vec*0.41+Y*0.71,Vector3.ONE*0.066,shine,8)
-	g.spawn(torso,mat,"Shell")
-	g = G.new()
+	return g.mesh()
+
+func _sensor():
+	var g = G.new()
+	var shine = G.tone(tone,0.035)
 	g.oval(Vector3.ZERO,Vector3(0.264,0.26,0.203),G.tone("242930",0.24),16)
 	g.pipe(-Z*0.11,-Z*0.217,0.186,0.138,paint,18)
 	g.pipe(-Z*0.214,-Z*0.24,0.131,0.12,BLACK,18)
 	g.oval(-Z*0.232,Vector3(0.096,0.096,0.061),shine,16)
 	g.oval(-Z*0.28,Vector3(0.057,0.057,0.021),G.tone("ffd9a2",0.02),12)
-	g.spawn(helmet,mat,"Sensor")
-	helmet.position = Vector3(0,0.037,-0.407)
-	torso.scale = Vector3.ONE*bulk
-	var count = 6 if role >= 2 else 4
-	for i in count:
-		var leg = Node3D.new()
-		add_child(leg)
-		var ang = TAU*(i+0.5)/count
-		leg.rotation.y = ang
-		leg.scale = Vector3.ONE*bulk
-		g = G.new()
-		var a = Vector3(0.21,0.021,0)
-		var b = Vector3(0.635,0.176,0)
-		var ankle = Vector3(0.864,-0.704,0.015)
-		g.pipe(a,b,0.127,0.093,BLACK,10)
-		g.beam(a+Y*0.09,b+Y*0.09,0.142,0.158,paint)
-		g.oval(b,Vector3.ONE*0.116,G.tone(TRIM,0.35),10)
-		g.pipe(b,ankle,0.092,0.048,BLACK,9)
-		g.pipe(b.lerp(ankle,0.13),b.lerp(ankle,0.62),0.103,0.078,paint,8)
-		g.pipe(b.lerp(ankle,0.28),b.lerp(ankle,0.352),0.105,0.099,OFFWHITE_COLOR,8)
-		g.box(ankle,Vector3(0.198,0.109,0.134),BLACK)
-		g.spawn(leg,mat,"Strut")
-		limbs.append([leg,ang,1 if i%2 else -1])
+	return g.mesh()
+
+func _strut():
+	var g = G.new()
+	var a = Vector3(0.21,0.021,0)
+	var b = Vector3(0.635,0.176,0)
+	var ankle = Vector3(0.864,-0.704,0.015)
+	g.pipe(a,b,0.127,0.093,BLACK,10)
+	g.beam(a+Y*0.09,b+Y*0.09,0.142,0.158,paint)
+	g.oval(b,Vector3.ONE*0.116,G.tone(TRIM,0.35),10)
+	g.pipe(b,ankle,0.092,0.048,BLACK,9)
+	g.pipe(b.lerp(ankle,0.13),b.lerp(ankle,0.62),0.103,0.078,paint,8)
+	g.pipe(b.lerp(ankle,0.28),b.lerp(ankle,0.352),0.105,0.099,OFFWHITE_COLOR,8)
+	g.box(ankle,Vector3(0.198,0.109,0.134),BLACK)
+	return g.mesh()
 
 const IRON_COLOR = "404448"
 const OFFWHITE_COLOR = "d3c7b1"

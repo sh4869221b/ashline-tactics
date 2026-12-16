@@ -82,6 +82,7 @@ func run(controller,args):
 			Engine.time_scale = 8.0
 		await _campaign()
 		return
+	var original_dock = app.world.docks.get_instance_id()
 	await _shot("01-title")
 	await _button("new")
 	await _button("difficulty_1")
@@ -98,6 +99,8 @@ func run(controller,args):
 	if not _check(app.page=="battle","deployment"):
 		_finish()
 		return
+	_check(original_dock == app.world.docks.get_instance_id(),"reuse terrain from the same district")
+	var original_rig = app.world.rigs[3].get_instance_id()
 	await _shot("03-district")
 	if renders:
 		for first in app.ui.card_rects:
@@ -162,6 +165,8 @@ func run(controller,args):
 		_finish()
 		return
 	_check(app.battle.s.cells[target].kind=="rubble" and app.battle.s.units[3].charges==1,"destruction persists")
+	_check(app.world.docks.get_instance_id()==original_dock and app.world.docks.is_visible_in_tree(),"same quay through reload")
+	_check(app.world.rigs[3].get_instance_id()!=original_rig and not app.world.hit_boxes.has(target),"fresh rig and cleared cover")
 	_press(KEY_1)
 	var tile = Board.at(5,11)
 	if renders:
@@ -208,7 +213,9 @@ func _survey():
 	for index in range(1,app.Data.OPS.size()):
 		app.campaign = app.Campaign.create()
 		app.campaign.stage = index
+		var old_dock = app.world.docks.get_instance_id()
 		app._deploy()
+		_check(app.world.docks.get_instance_id()!=old_dock,"different district replaces the quay")
 		await _frame()
 		var tag = app.Data.OPS[index].weather
 		await _shot("%02d-%s" % [12+index,tag],false)

@@ -3,6 +3,7 @@ extends SceneTree
 const Mission = preload("res://core/battle.gd")
 const Campaign = preload("res://core/campaign.gd")
 const Board = preload("res://core/board.gd")
+const Layout = preload("res://view/port.gd")
 const Data = preload("res://core/catalog.gd")
 var checks = 0
 var failures = 0
@@ -37,6 +38,17 @@ func layouts():
 		var b = Mission.new().start(c)
 		var s = b.s
 		verify(s.cells.size() == Board.SIZE,"terrain size")
+		var signature = Layout.signature(s)
+		var alternate = s.duplicate(true)
+		for cell in alternate.cells:
+			if Board.strength(cell)>0:
+				cell.kind = "rubble"
+		verify(signature == Layout.signature(alternate),"destruction leaves the underlying deck")
+		alternate.cells[0].level += 1
+		verify(signature != Layout.signature(alternate),"elevation invalidates the landscape")
+		alternate.cells[0].level -= 1
+		alternate.cells[0].kind = "pool"
+		verify(signature != Layout.signature(alternate),"waterline invalidates the landscape")
 		var seen = []
 		var r = Board.reach(s.cells,[],s.units[0].pos,200)
 		for u in s.units:

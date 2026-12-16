@@ -10,6 +10,7 @@ const Desk = preload("res://view/interface.gd")
 const Effects = preload("res://view/effects.gd")
 const Sound = preload("res://view/sound.gd")
 var world
+var assets = {}
 var ui
 var audio
 var fx
@@ -123,12 +124,14 @@ func _save():
 	return true
 
 func _build_world(model):
-	if world:
-		world.visible = false
-		world.queue_free()
+	var previous = world
+	if previous:
+		previous.visible = false
 	world = Port.new()
 	add_child(world)
-	world.setup(model)
+	world.setup(model,assets,previous)
+	if previous:
+		previous.queue_free()
 	world.sun.shadow_enabled = prefs.shadows
 	fx = Effects.new()
 	world.add_child(fx)
