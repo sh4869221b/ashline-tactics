@@ -237,7 +237,7 @@ func _machine():
 		knee.add_child(foot)
 		foot.position = X*Machine.LOWER[role]
 		_mount(foot,"Pad",Machine.pad.bind(role))
-		var angle = TAU*(i+0.5)/count
+		var angle = TAU*(i+(0.5 if count==4 else 0.0))/count
 		limbs.append([pivot,angle,1 if i%2 else -1,knee,foot])
 
 func _fleet_pose(dt,breath):
@@ -262,7 +262,7 @@ func _fleet_pose(dt,breath):
 	var low = Machine.LOWER[role]
 	for l in limbs:
 		var hinge = l[0]
-		var angle = l[1]-rotation.y if role==3 else l[1]
+		var angle = l[1]-rotation.y if role==3 and guarded else l[1]
 		var radial = Basis(Y,angle)*X
 		hinge.position = torso.position+torso.basis*(radial*0.251)
 		var lift = maxf(0.0,cos(gait)*l[2])*speed

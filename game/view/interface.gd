@@ -402,7 +402,7 @@ func _profile_panel(x,y,w):
 				state = "第 %d ターン" % info.turn
 			_txt("%02d　%s" % [info.stage+1,op.name],left,row+10,22,WHITE,width)
 			_txt("%s　／　%s　／　成功 %d 回" % [state,DIFFICULTY[info.level],info.sorties],left,row+50,16,MINT,width)
-			_txt(info.team if not info.notice else info.notice,left,row+82,15,DIM if not info.notice else GOLD,width)
+			_txt("昇進回数　"+info.team if not info.notice else info.notice,left,row+82,15,DIM if not info.notice else GOLD,width)
 		elif info.present:
 			_txt("読み込めない記録",left,row+20,21,RED,width)
 			_txt("上書きの前に保存ファイルをご確認ください。",left,row+62,16,SOFT,width)
@@ -549,6 +549,14 @@ func _intel(position, p):
 		color = RED if risk else (GOLD if uncovered else MINT)
 		heading = "移動先の遮蔽"
 		caption = "敵が今の位置にいる場合"
+		var arrival = p.arrival
+		match arrival.kind:
+			"return": rows.append(["帰還帯","到着で成功",GOLD])
+			"hold": rows.append(["観測範囲","確保可",GOLD])
+			"connect","collect":
+				var target_name = "記録筒" if arrival.kind=="collect" else "端末 "+["A","B","C"][arrival.site]
+				var verb = "回収" if arrival.kind=="collect" else "接続"
+				rows.append([target_name,"C  "+verb if arrival.ready else "次手番",GOLD])
 		rows.append(["こちらから狙える敵","%d 機" % f.targets.size(),WHITE])
 		rows.append(["こちらを狙える敵","%d 機" % f.threats.size(),WHITE])
 		rows.append(["全遮蔽","%d 機" % f.cover[2],MINT])
@@ -1016,6 +1024,8 @@ func _forecast(y):
 			else:
 				text += "　　射程内 %d 機　 遮蔽有効 %d 機" % [risk.threats.size(),risk.cover[1]+risk.cover[2]]
 				col = GOLD if risk.cover[0] else MINT
+			if p.arrival.kind=="return":
+				text = "帰還帯に到着で任務成功　　"+text
 			if risk.loss>0:
 				text += "　 反響波 −%d" % risk.loss
 				col = WAVE

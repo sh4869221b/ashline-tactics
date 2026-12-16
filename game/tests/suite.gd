@@ -22,6 +22,7 @@ func _initialize():
 	preload("res://tests/sight.gd").run(self)
 	preload("res://tests/progress.gd").run(self)
 	preload("res://tests/archive_test.gd").run(self)
+	preload("res://tests/arrival_test.gd").run(self)
 	finish()
 
 func verify(ok, title):

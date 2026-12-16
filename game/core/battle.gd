@@ -259,12 +259,31 @@ func preview(id, action, pos):
 		p.cells = Board.circle(pos,2)
 	return p
 
+# Arrival information is conditional on surviving the route. It does not
+# spend a point, advance the observation clock or operate a terminal.
+func arrival(id,pos,cost):
+	var u = s.units[id].duplicate()
+	u.pos = pos
+	var projection = {"kind":"","ready":false}
+	if s.mode=="carry" and s.carrier==id and pos in s.return_zone:
+		projection.kind = "return"
+	elif s.mode=="hold" and Board.distance(pos,s.sites[0])<=2.0:
+		projection.kind = "hold"
+	else:
+		var site = site_near(u)
+		if site>=0:
+			projection.site = site
+			projection.kind = "collect" if s.mode=="carry" else "connect"
+			projection.ready = u.ap>cost
+	return projection
+
 # Read-only UI forecasts. Use exactly the action preview, line and reaction
 # rules that will be evaluated when the user confirms. No dice are consumed.
 func forecast(id, action, pos):
 	var p = preview(id, action, pos)
 	if p.has("path"):
 		p.exposure = exposure(id, pos, p.path, action == "skill")
+		p.arrival = arrival(id,pos,p.cost)
 	elif action == "charge" and p.has("breaks"):
 		_breach_preview(p)
 	elif p.has("chance"):

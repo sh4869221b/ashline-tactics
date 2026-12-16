@@ -339,7 +339,7 @@ func _survey():
 			inspected[u.role] = true
 			var rig = w.rigs[u.id]
 			w.target_focus = rig.position+Vector3.UP*[0.637,0.522,0.742,0.931][u.role]
-			w.target_yaw = rig.rotation.y+PI-0.49
+			w.target_yaw = rig.rotation.y+PI-(0.27 if u.role==2 else 0.49)
 			w.target_zoom = [2.46,2.19,2.67,2.78][u.role]
 			w.pitch = 0.32
 			w.snap()

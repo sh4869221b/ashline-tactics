@@ -17,7 +17,22 @@ static func choose(b):
 	var score = -999.0
 	var targets = []
 	if s.mode == "carry" and s.carrier == id:
-		targets = s.return_zone
+		# Every green cell is a valid exit. An ally standing on the nearest
+		# one must not strand a carrier beside an open, reachable exit.
+		targets = s.return_zone.filter(func(k):return b.occupant(k)<0)
+		for action_name in ["skill","move"]:
+			if action_name=="skill" and (u.role!=0 or u.cool):
+				continue
+			var distance = 999
+			var exit_cell = -1
+			var routes = b.routes(id,action_name)
+			for k in targets:
+				var steps = routes.cost.get(k,999)
+				if steps<distance:
+					distance = steps
+					exit_cell = k
+			if exit_cell>=0:
+				return [id,action_name,exit_cell]
 	elif s.mode == "hold":
 		targets = s.sites
 	elif s.mode == "relay":
