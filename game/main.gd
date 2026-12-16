@@ -612,16 +612,15 @@ func _play_events(list):
 		var dest = world.location(event.pos) if event.has("pos") else Vector3.ZERO
 		match event.type:
 			"move":
-				rig.motion = 1.0
+				var points = [world.location(event.start)]
 				for cell in event.path:
-					var point = world.location(cell)
-					rig.look_at_world(point)
-					var tween = create_tween()
-					var duration = (0.173 if event.silent else 0.272)*pace
-					audio.cue("step")
-					tween.tween_property(rig,"position",point,duration)
-					await tween.finished
-				rig.motion = 0.0
+					points.append(world.location(cell))
+				var path = preload("res://view/travel.gd").new()
+				path.build(points,event.silent,rig.team==1,rig.rotation.y)
+				var tween = create_tween()
+				tween.tween_method(rig.advance.bind(path,audio),0.0,path.seconds,path.seconds*pace)
+				await tween.finished
+				rig.finish_step()
 			"fire":
 				rig.look_at_world(dest)
 				rig.windup = 1.0

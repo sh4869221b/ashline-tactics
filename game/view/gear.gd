@@ -176,7 +176,7 @@ static func harness(g,role,paint,tone,bulk):
 		g.box(Vector3(0.061,0.263,-0.22),Vector3(0.053,0.014,0.006),tone)
 		g.box(Vector3(0.061,0.263,-0.22),Vector3(0.014,0.053,0.006),tone)
 
-static func sleeves(g,side,start,hand,bulk,paint,tone):
+static func shoulder_patch(g,side,start,bulk,paint,tone):
 	var s = float(side)
 	var angle = Basis(Y,-s*1.17)
 	var shoulder = Vector3(0.102*s*bulk,-0.046,-0.041)
@@ -193,6 +193,11 @@ static func sleeves(g,side,start,hand,bulk,paint,tone):
 		g.rivet(shoulder+angle*(Y*j*0.051-Z*0.041),0.006,ALLOY,angle)
 	for j in [0.63,0.73,0.79]:
 		g.pipe(start*j,start*(j+0.05),0.09*bulk,0.089*bulk,"475253",12)
+
+static func gauntlet(g,side,hand,paint,tone):
+	var s = float(side)
+	var start = Vector3.ZERO
+	var sleeve = G.tone(paint,0.51)
 	for j in [0.4,0.55]:
 		var p = start.lerp(hand,j)
 		g.pipe(p,p+(hand-start)*0.06,0.085,0.084,BINDING,12)

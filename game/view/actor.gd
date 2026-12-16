@@ -31,6 +31,8 @@ var limbs = []
 var arms = []
 var gait = 0.0
 var motion = 0.0
+var stride = {}
+var last_beat = -1
 var windup = 0.0
 var impact = 0.0
 var crouch = 0.0
@@ -210,21 +212,31 @@ func _arm(side):
 	var shoulder = Node3D.new()
 	torso.add_child(shoulder)
 	shoulder.position = Vector3(0.224*bulk*side,0.457,-0.018)
-	arms.append([shoulder,side])
 	_mount(shoulder,"Sleeve",_sleeve,side)
+	var elbow = Node3D.new()
+	elbow.position = Vector3(0.049*side,-0.282,0.028)
+	shoulder.add_child(elbow)
+	_mount(elbow,"Cuff",_cuff,side)
+	arms.append([shoulder,side,elbow])
 
 func _sleeve(side):
 	var g = G.new()
 	var elbow = Vector3(0.049*side,-0.282,0.028)
-	var hand = Vector3(-0.084*side,-0.363,-0.262)
 	g.pipe(Vector3.ZERO,elbow,0.094*bulk,0.082,FABRIC,12)
 	g.oval(Vector3(0.022*side,-0.033,0),Vector3(0.099*bulk,0.11*bulk,0.125*bulk),G.tone(paint,0.56),16)
 	g.pipe(elbow*0.48,elbow*0.55,0.102*bulk,0.099*bulk,tone,16)
 	g.oval(elbow,Vector3(0.086,0.09,0.095),LINING,12)
+	Gear.shoulder_patch(g,side,elbow,bulk,paint,tone)
+	return g.mesh()
+
+func _cuff(side):
+	var g = G.new()
+	var elbow = Vector3.ZERO
+	var hand = Vector3(-0.133*side,-0.081,-0.29)
 	g.pipe(elbow,hand,0.088,0.062,FABRIC,12)
 	g.pipe(elbow.lerp(hand,0.23),elbow.lerp(hand,0.77),0.09,0.078,paint,12)
 	g.pipe(elbow.lerp(hand,0.76),elbow.lerp(hand,0.88),0.078,0.073,LINING,12)
-	Gear.sleeves(g,side,elbow,hand,bulk,paint,tone)
+	Gear.gauntlet(g,side,hand,paint,tone)
 	return g.mesh()
 
 func _machine():
@@ -291,6 +303,24 @@ func _fleet_pose(dt,breath):
 		l[3].rotation.z = -bend
 		l[4].rotation.z = bend-tilt
 
+func advance(time,travel,sound):
+	stride = travel.sample(time)
+	position = stride.center
+	facing = stride.angle
+	rotation.y = facing
+	gait = stride.phase
+	motion = stride.amount
+	if sound and floori(stride.cadence)!=last_beat and time<travel.seconds:
+		last_beat = floori(stride.cadence)
+		sound.cue("step")
+	_animate(0)
+
+func finish_step():
+	stride = {}
+	last_beat = -1
+	motion = 0.0
+	_animate(0)
+
 func look_at_world(target):
 	var delta = target - position
 	if delta.length_squared() > 0.02:
@@ -301,7 +331,7 @@ func _process(delta):
 
 func _animate(dt):
 	clock += dt
-	gait += dt*17.0*motion
+	if stride.is_empty(): gait += dt*17.0*motion
 	rotation.y = lerp_angle(rotation.y,facing,minf(1.0,dt*17.0))
 	windup = move_toward(windup,0.0,dt*1.9)
 	impact = move_toward(impact,0.0,dt*4.5)
@@ -316,9 +346,19 @@ func _animate(dt):
 		var speed = clampf(motion,0.0,1.0)
 		var step = sin(gait)*speed
 		crouch = move_toward(crouch,1.0 if at_cover and speed < 0.1 and windup < 0.2 else 0.0,dt*4.0)
-		torso.position.y = 0.877+breath-speed*0.062+absf(step)*0.026-0.268*crouch
+		var incline = stride.get("slope",0.0)
+		var bob = 0.877+breath-speed*0.097+absf(step)*0.038-0.268*crouch
+		if not stride.is_empty():
+			# Keep both ankle targets within a physical leg length. The hip
+			# sinks while the trailing foot is still on the lower tread.
+			for i in 2:
+				var f = stride.feet[i]
+				var depth = (f.z-(i*2-1)*0.045)*speed
+				var limit = sqrt(maxf(0.1,0.776*0.776-depth*depth))
+				bob = minf(bob,0.116+f.y*speed+limit)
+		torso.position.y = bob
 		torso.position.z = crouch*0.128
-		torso.rotation = Vector3(-0.071-speed*0.21-0.31*crouch+impact*0.3,
+		torso.rotation = Vector3(-0.071-speed*(0.21+incline*0.087)-0.31*crouch+impact*0.3,
 			step*0.11+sin(clock*0.72)*0.019,impact*0.16+speed*cos(gait)*0.038)
 		helmet.rotation = Vector3(0.084+crouch*0.29+speed*0.12,sin(clock*0.83)*0.087-step*0.045,0)
 		if on_display:
@@ -335,6 +375,11 @@ func _animate(dt):
 			var lift = maxf(0.0,cos(gait)*side)*speed
 			var ankle_y = 0.113 + lift*0.183
 			var ankle_z = side*(0.069+0.081*crouch)-step*side*0.295
+			if not stride.is_empty():
+				var footfall = stride.feet[1 if side>0 else 0]
+				lift = footfall.x*speed
+				ankle_y = 0.113+footfall.y*speed
+				ankle_z = lerpf(side*(0.069+0.081*crouch),footfall.z,speed)
 			var y = hip.position.y-ankle_y
 			var z = hip.position.z-ankle_z
 			var upper = 0.41413
@@ -350,10 +395,15 @@ func _animate(dt):
 		for arm in arms:
 			var s = arm[1]
 			var joint = arm[0]
-			joint.rotation.x = -step*s*0.56+windup*(0.83 if s>0 else 0.36)+0.062+sin(clock*1.8+s)*0.017
+			# Opposite arm and leg lead together. Forearm flexion is
+			# independent of the shoulder and less pronounced at rest.
+			arm[2].rotation.x = -0.34*(1.0-speed)*(1.0-windup)+speed*(0.08+0.31*step*s)-0.67*windup
+			arm[2].rotation.y = 0.13*s*speed
+			joint.rotation.x = step*s*0.63+windup*(0.83 if s>0 else 0.36)+0.062+sin(clock*1.8+s)*0.017
 			joint.rotation.z = s*(0.024+speed*0.11+0.15*crouch)
 			joint.rotation.y = s*(0.165+0.15*crouch+windup*0.23)
 			if on_display:
+				arm[2].rotation = Vector3.ZERO
 				joint.rotation.x = (-0.49 if s>0 else 0.39)+sin(clock*1.72+s)*0.024
 				joint.rotation.y = 0.02 if s>0 else -0.46
 				joint.rotation.z = s*0.056

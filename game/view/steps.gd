@@ -8,6 +8,9 @@ const Y = Vector3.UP
 const Z = Vector3.BACK
 const STEEL = "454f51"
 const IRON = "29373d"
+const RUN = 0.154
+const RISES = 6
+const CAP = 0.024
 const WORN = "c6aa7a"
 var revision = -1
 
@@ -52,15 +55,15 @@ func sync(state):
 
 func _flight(g,count,stage):
 	var width = Board.TILE*count - 0.39
-	var rise = Board.STEP/6.0
-	var run = 0.154
+	var rise = Board.STEP/float(RISES)
+	var run = RUN
 	var tone = ["8e918d","626e72","777a72","8c928e","947964","838993"][stage]
-	for i in 5:
+	for i in RISES-1:
 		var h = Board.STEP - rise*(i+1)
 		var z = (0.5+i)*run
 		var tread = Vector3(0,-Board.STEP+h,z)
 		g.box(tread-Y*h*0.5,Vector3(width-0.015,h,run+0.002),STEEL)
-		g.box(tread,Vector3(width,0.048,run+0.009),tone)
+		g.box(tread,Vector3(width,CAP*2.0,run+0.009),tone)
 		g.box(tread+Y*0.026+Z*0.048,Vector3(width-0.052,0.006,0.028),WORN if i in [0,4] else IRON)
 		for j in range(1,count):
 			var x = Board.TILE*(j-count*0.5)
