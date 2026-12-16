@@ -143,6 +143,7 @@ func _environment(weather):
 	water.shader = WATER
 	water.set_shader_parameter("swell",grain)
 	water.set_shader_parameter("horizon",Color(style[0]))
+	water.set_shader_parameter("warmth",0.045 if weather=="night" else (0.86 if weather in ["amber","dawn","rust"] else 0.22))
 	if weather == "night":
 		for k in [Board.at(2,9),Board.at(13,7),Board.at(7,4),Board.at(8,12)]:
 			var lamp = OmniLight3D.new()

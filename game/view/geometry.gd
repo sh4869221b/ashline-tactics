@@ -125,6 +125,27 @@ func rivet(p, size, col, rot = Basis.IDENTITY):
 	pipe(p,p+outward*size*0.53,size,size*0.86,col,8)
 	box(p+outward*size*0.56,Vector3(size*1.25,size*0.27,size*0.09),"212a30",rot)
 
+# A four-corner sheet with a requested outward normal. Curved hulls and roof
+# pitches can share an edge without leaving rectangular stair-steps.
+func sheet(a,b,c,d,outward,col):
+	var shade = Color(col) if col is String else col
+	var i = verts.size()
+	var n = (b-a).cross(d-a).normalized()
+	var points = [a,b,c,d]
+	if n.dot(outward) < 0.0:
+		n = -n
+		points = [a,d,c,b]
+	for pt in points:
+		_vertex(offset+axis*pt,axis*n,shade)
+	_quad(i,i+1,i+2,i+3)
+
+func hoop(p, horizontal, vertical, radius, material, steps = 20, sides = 7):
+	var points = PackedVector3Array()
+	for i in range(steps+1):
+		var ang = TAU*i/steps
+		points.append(p+cos(ang)*horizontal+sin(ang)*vertical)
+	tube(points,radius,material,sides)
+
 func beam(a,b,w,h,col):
 	var along = (b-a).normalized()
 	var side = (Y if absf(along.y) < 0.95 else Z).cross(along).normalized()

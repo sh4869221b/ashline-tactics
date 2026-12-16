@@ -19,7 +19,7 @@ func _frame():
 	if renders:
 		await RenderingServer.frame_post_draw
 
-func _shot(tag):
+func _shot(tag,lossless = true):
 	if not renders:
 		return
 	app.toast_time = 0.0
@@ -28,7 +28,8 @@ func _shot(tag):
 	var img = app.get_viewport().get_texture().get_image()
 	if not _check(img != null and img.get_width() >= 1024,tag+" frame"):
 		return
-	_check(img.save_png(folder.path_join(tag+".png")) == OK,tag+" png")
+	if lossless:
+		_check(img.save_png(folder.path_join(tag+".png")) == OK,tag+" png")
 	if OS.get_environment("ASHLINE_PRESS_SHOTS") == "1":
 		_check(img.save_jpg(folder.path_join(tag+".jpg"),0.92) == OK,tag+" jpg")
 	print("CAPTURE ",tag," ",img.get_size())
@@ -181,7 +182,45 @@ func run(controller,args):
 		await _shot("06-close")
 		_press(KEY_F1)
 		await _shot("07-guide")
+		if OS.get_environment("ASHLINE_PRESS_SHOTS") == "1":
+			await _survey()
 	_finish()
+
+# Render real mission starts independently of the main input-driven exercise.
+# Only the wider X11 press pass needs additional stills for the art review.
+func _survey():
+	_press(KEY_ESCAPE)
+	_press(KEY_F3)
+	var w = app.world
+	w.target_focus = Vector3(-19.8,0.05,1.36)
+	w.target_yaw = -0.97
+	w.target_zoom = 9.4
+	w.pitch = 0.59
+	w.snap()
+	await _shot("11-launch",false)
+	w.target_focus = Vector3(8.61,-0.1,-16.0)
+	w.target_yaw = 1.93
+	w.target_zoom = 15.83
+	w.pitch = 0.43
+	w.snap()
+	await _shot("12-waterfront",false)
+	_press(KEY_ESCAPE)
+	for index in range(1,app.Data.OPS.size()):
+		app.campaign = app.Campaign.create()
+		app.campaign.stage = index
+		app._deploy()
+		await _frame()
+		var tag = app.Data.OPS[index].weather
+		await _shot("%02d-%s" % [12+index,tag],false)
+		_press(KEY_F3)
+		w = app.world
+		w.target_focus = Vector3(0.4,0.9,-1.8)
+		w.target_yaw = [-0.35,-0.34,0.89,-2.74,-0.56,2.38][index]
+		w.target_zoom = 16.2
+		w.pitch = 0.54
+		w.snap()
+		await _shot("%02d-%s-detail" % [12+index,tag],false)
+		_press(KEY_ESCAPE)
 
 func _resave_preview():
 	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):

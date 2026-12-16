@@ -35,7 +35,7 @@ func create(parent,state,road,mat,water):
 		var depth = maxf(0.25,p.y+2.55)
 		deck.box(p-Y*depth*0.5,Vector3(Board.TILE-0.003,depth,Board.TILE-0.003),c)
 		if cell.inside:
-			details.box(p+Y*0.004,Vector3(2.026,0.01,2.026),c.lightened(rng.randf_range(0.01,0.07)))
+			details.box(p+Y*0.003,Vector3(2.026,0.01,2.026),c.lightened(rng.randf_range(0.01,0.07)))
 		elif street:
 			_stripe(details,p,tile,state.stage)
 		elif rng.randf() < 0.13:
@@ -55,7 +55,7 @@ func create(parent,state,road,mat,water):
 				details.box(Vector3(0,-1.16,0.052),Vector3(2.04,0.12,0.11),RUST)
 				for i in [-0.87,-0.39,0.09,0.57]:
 					details.box(Vector3(i,0.079,-0.084),Vector3(0.247,0.014,0.155),YELLOW)
-				if k%3 == 0:
+				if border and j >= 0 and k%3 == 0:
 					details.pipe(Vector3(0,-1.75,0.10),Vector3(0,0.14,0.10),0.127,0.137,IRON,10)
 					details.pipe(Vector3(0,0.14,0.10),Vector3(0,0.20,0.10),0.137,0.137,YELLOW,10)
 			else:
@@ -71,6 +71,9 @@ func create(parent,state,road,mat,water):
 	sea.box(-Y*1.445,Vector3(450,0.2,450),"336676")
 	sea.spawn(parent,water,"Harbour",false)
 	_skyline(parent,mat,state.stage)
+	var berth = preload("res://view/berth.gd").new()
+	parent.add_child(berth)
+	berth.build(state.stage,mat)
 
 func _stripe(g,p,tile,index):
 	var horizontal = index%2 == 1
@@ -80,17 +83,17 @@ func _stripe(g,p,tile,index):
 	var first = 5 if horizontal else 7
 	if lane == first or lane == (7 if horizontal else 10):
 		var side = -1 if lane == first else 1
-		g.box(Vector3(0.753*side,0.012,0),Vector3(0.071,0.012,2.035),WORN)
+		g.box(Vector3(0.753*side,0.001,0),Vector3(0.071,0.012,2.035),WORN)
 		g.box(Vector3(0.94*side,0.017,0),Vector3(0.093,0.028,2.037),CONCRETE)
 		if block%3 == 0:
 			for j in 5:
-				g.box(Vector3(0.367*side,0.013,-0.73+j*0.34),Vector3(0.4,0.013,0.075),"aba992",Basis(Y,0.49*side))
+				g.box(Vector3(0.367*side,0.0005,-0.73+j*0.34),Vector3(0.4,0.013,0.075),"aba992",Basis(Y,0.49*side))
 	if lane == first+1 and block%2 == 0:
 		for step in [-1,1]:
-			g.box(Vector3((0 if horizontal else 0.91)+step*0.058,0.014,0),Vector3(0.061,0.014,1.26),"c3bba0")
+			g.box(Vector3((0 if horizontal else 0.91)+step*0.058,0.001,0),Vector3(0.061,0.014,1.26),"c3bba0")
 	if block in [3,11]:
 		for j in 3:
-			g.box(Vector3(-0.73+j*0.68,0.016,0),Vector3(0.299,0.012,1.13),"b2b1a1")
+			g.box(Vector3(-0.73+j*0.68,0.004,0),Vector3(0.299,0.012,1.13),"b2b1a1")
 	g.frame()
 
 func _grate(g,p):
@@ -102,7 +105,7 @@ func _grate(g,p):
 		g.box(center+Vector3(0,0.012,j*0.28),Vector3(0.842,0.028,0.044),STEEL)
 
 func _cracks(g,p):
-	var a = p+Vector3(rng.randf_range(-0.86,0.6),0.015,rng.randf_range(-0.87,0.61))
+	var a = p+Vector3(rng.randf_range(-0.86,0.6),0.0003,rng.randf_range(-0.87,0.61))
 	for j in 5:
 		var b = a+Vector3(rng.randf_range(-0.095,0.22),0,rng.randf_range(-0.095,0.206))
 		g.beam(a,b,rng.randf_range(0.011,0.027),0.008,"424547")
@@ -132,7 +135,7 @@ func _skyline(parent,mat,stage):
 			_crane(g)
 		if side == 0 or side == 3:
 			for j in 3:
-				g.frame(a*Vector3(10.1+j*5.0,-1.5,-border-10.0-j*2.0),yaw)
+				g.frame(a*Vector3(10.1+j*5.0,-1.5,-border-13.3-j*2.0),yaw)
 				_silo(g,6.0+j*2.5)
 		if side == 0:
 			g.frame(a*Vector3(0,0,-border-23.0),yaw)
