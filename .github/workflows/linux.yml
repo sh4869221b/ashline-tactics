@@ -70,10 +70,11 @@ jobs:
       - name: Install a disposable desktop for the post-build test
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y weston
+          sudo apt-get install --no-install-recommends -y weston libvulkan1 mesa-vulkan-drivers
       - name: Start the launcher without DISPLAY and exercise the field UI
         env:
           ASHLINE_SIZE: 1280x800
+          ASHLINE_CHECK_FSR: "1"
         run: bash tools/wayland.sh
       - name: Save Wayland screenshots and display logs
         if: always()
