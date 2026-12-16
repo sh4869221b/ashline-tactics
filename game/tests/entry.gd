@@ -157,7 +157,7 @@ func run(controller,args):
 		_press(KEY_ESCAPE)
 		_check(app.ui.visible and old_focus == app.world.target_focus and app.target == target,"pending breach survives inspection")
 		await _frame()
-	if renders and OS.get_environment("ASHLINE_PRESS_SHOTS")=="1":
+	if not renders or OS.get_environment("ASHLINE_PRESS_SHOTS")=="1":
 		await _breach_on_camera(target)
 	else:
 		_press(KEY_ENTER)
@@ -218,20 +218,28 @@ func _breach_on_camera(target):
 	w.snap()
 	app.ui.visible = false
 	app.prefs.speed = 0
-	Engine.time_scale = 0.34
+	# The software renderer can spend more than a second drawing one
+	# frame. Compare against the same simulation clock as the effects.
+	Engine.time_scale = 1.0 if renders else 3.0
 	_press(KEY_ENTER)
-	var start = Time.get_ticks_msec()
-	while app.busy and app.fx.fragments.is_empty() and Time.get_ticks_msec()-start<12000:
+	var elapsed = 0.0
+	while app.busy and app.fx.fragments.is_empty() and elapsed<3.0:
 		await _frame()
-	if _check(not app.fx.fragments.is_empty(),"fragments on contact"):
-		var until = Time.get_ticks_msec()+188
-		while Time.get_ticks_msec()<until and not app.fx.fragments.is_empty():
+		elapsed += app.get_process_delta_time()
+	var count = app.fx.fragments.size()
+	var contact = elapsed
+	if _check(count>0,"fragments on contact"):
+		while not app.fx.fragments.is_empty() and app.fx.fragments.front().age<0.075 and elapsed<4.0:
 			await _frame()
+			elapsed += app.get_process_delta_time()
 		await _shot("34-collapse",false)
-	Engine.time_scale = 1.0
-	while (app.busy or not app.fx.fragments.is_empty()) and Time.get_ticks_msec()-start<21000:
+	Engine.time_scale = 2.0
+	while (app.busy or not app.fx.fragments.is_empty()) and elapsed-contact<4.0:
 		await _frame()
+		elapsed += app.get_process_delta_time()
+	Engine.time_scale = 1.0
 	_check(not app.busy and app.fx.fragments.is_empty(),"transient effects retired")
+	print("COLLAPSE fragments=",count," remaining=",app.fx.fragments.size()," clock=",elapsed-contact)
 	_check(not w.hit_boxes.has(target) and w.fixtures[target].name.begins_with("rubble"),"collision proxy removed")
 	w.target_zoom = 6.14
 	w.pitch = 0.621
