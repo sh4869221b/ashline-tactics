@@ -12,6 +12,7 @@ func _initialize():
 	layouts()
 	breach()
 	roles()
+	preload("res://tests/perks_test.gd").run(self)
 	results()
 	preload("res://tests/rig_test.gd").run(self)
 	preload("res://tests/weather_test.gd").run(self)

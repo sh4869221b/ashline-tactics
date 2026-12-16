@@ -3,23 +3,23 @@ extends RefCounted
 # Static definitions. All distances, effects and damage are game units.
 const ROLES = [
 	{"name":"先導士", "tag":"RUNNER", "tone":"66e3cc", "hp":8, "pace":6, "range":7, "aim":86, "power":3,
-	"skill":"スリップ", "detail":"行動点なしで 4 マス移動する。反応を受けない。", "cool":3,
+	"skill":"スリップ", "cool":3,
 	"guide":"機動力を活かして側面や端末へ。"},
 	{"name":"隔壁士", "tag":"ANCHOR", "tone":"efb36b", "hp":12, "pace":4, "range":8, "aim":82, "power":4,
-	"skill":"防護ドーム", "detail":"自分から 2 マス以内の味方に耐久 3 の障壁を付与。次の自軍フェーズまで。", "cool":3,
+	"skill":"防護ドーム", "cool":3,
 	"guide":"前に立ち、味方を一時的な障壁で守る。"},
 	{"name":"修復士", "tag":"WEAVER", "tone":"a8d9ff", "hp":9, "pace":5, "range":8, "aim":84, "power":3,
-	"skill":"再接続", "detail":"5 マス以内で見える味方を 5 回復。自分も選択できる。", "cool":2,
+	"skill":"再接続", "cool":2,
 	"guide":"傷ついた仲間のスーツを修復する。"},
 	{"name":"解体士", "tag":"SHAPER", "tone":"d0b1ff", "hp":10, "pace":5, "range":8, "aim":84, "power":3,
-	"skill":"共鳴タグ", "detail":"見えている機体を次の自軍フェーズまで標識。命中 ＋20、ダメージ ＋1。予告中の反響波を解除。", "cool":2,
+	"skill":"共鳴タグ", "cool":2,
 	"guide":"破砕球を 2 個携行。壁に経路を作れる。"}
 ]
 const PERKS = [
 	[
-		[["抜け道","スリップの移動距離 ＋2。"],["死角","遮蔽のない目標に威力 ＋1。"]],
+		[["抜け道","スリップの移動力 ＋2。"],["死角","遮蔽のない目標に威力 ＋1。"]],
 		[["リレー","スリップの再使用を 1 ターン短縮。"],["残像","移動後は次の自軍フェーズまで回避 ＋15。"]],
-		[["潮駆け","移動距離 ＋2、耐久 ＋2。"],["連動","各ターン最初の撃破で行動点を 1 回復。"]]
+		[["潮駆け","移動距離 ＋2、耐久 ＋2。"],["連動","各自軍フェーズ最初の撃破で AP を 1 回復。"]]
 	],
 	[
 		[["水平線","反応攻撃の威力 ＋2。"],["広域膜","防護ドームの半径 ＋2。"]],
@@ -87,7 +87,52 @@ static func ready_for_promotion(member):
 	var rank = member.perks.size()
 	return rank < XP.size() and member.xp >= XP[rank]
 
-static func stats(member):
+# These numbers drive deployment, command previews and the operator dossier.
+static func slip_steps(member):
+	return 6 if perk(member,0,0) else 4
+
+static func dome_range(member):
+	return 4 if perk(member,0,1) else 2
+
+static func dome_strength(member):
+	return 5 if perk(member,1,1) else 3
+
+static func repair_range(member):
+	return 8 if perk(member,0,1) else 5
+
+static func repair_power(member):
+	return 8 if perk(member,1,0) else 5
+
+static func tag_turns(member):
+	return 2 if perk(member,1,0) else 1
+
+static func charge_range(member):
+	return 7 if member.role == 3 else 5
+
+static func charge_power(member):
+	return (4 + 2*int(perk(member,2,1))) if member.role == 3 else 3
+
+static func charge_safe(member):
+	return member.role == 3 and perk(member,0,1)
+
+static func skill_description(m):
+	match m.role:
+		0: return "監視に反応されず移動力 %d で移動。AP 消費なし。" % slip_steps(m)
+		1: return "自分から %d マス以内の味方に障壁 %d。次の自軍フェーズまで。" % [dome_range(m),dome_strength(m)]
+		2:
+			var line = "%d マス以内の味方を %d 回復。" % [repair_range(m),repair_power(m)]
+			line += "射線不要。" if perk(m,0,1) else "射線が必要。"
+			if perk(m,0,0): line += "周囲も 2 回復。"
+			if perk(m,1,1): line += "障壁 3。"
+			if perk(m,2,1) and m.get("rescue",1)>0: line += "復帰可。"
+			return line
+		3:
+			var line = "%d ターン標識。命中 ＋20、威力 ＋1。反響波を解除。" % tag_turns(m)
+			if perk(m,2,0): line += "周囲 2 マスにも伝播。"
+			return line
+	return ""
+
+static func stats(member,difficulty = 1):
 	var r = member.role
 	var spec = ROLES[r].duplicate()
 	if r == 0 and perk(member, 2, 0):
@@ -97,7 +142,10 @@ static func stats(member):
 		spec.hp += 4
 	if (r == 0 and perk(member, 1, 0)) or (r == 2 and perk(member, 2, 0)):
 		spec.cool -= 1
-	spec.hp += member.perks.size()
+	spec.hp += member.perks.size() + (2 if difficulty == 0 else 0)
+	spec.start_hp = spec.hp - member.get("recover",0)*2
+	spec.charges = (2 + int(perk(member,0,0))) if r == 3 else 1
+	spec.shield = 2 if r == 1 and perk(member,2,1) else 0
 	spec.aim += 2 * member.perks.size()
 	return spec
 

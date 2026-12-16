@@ -21,17 +21,14 @@ func start(c):
 		"carrier":-1, "return_zone":board.return_zone, "feed":[], "destroyed":0, "commands":[]}
 	for i in c.squad.size():
 		var member = c.roster[c.squad[i]]
-		var spec = Data.stats(member)
+		var spec = Data.stats(member,c.difficulty)
 		var u = _make_unit(FRIEND, member.role, spec, board.spawns[i])
 		u.name = member.name
 		u.member = member.id
 		u.perks = member.perks.duplicate()
-		u.charges = (2 + int(Data.perk(u,0,0))) if u.role == 3 else 1
-		if c.difficulty == 0:
-			u.max_hp += 2
-		u.hp = u.max_hp - member.recover*2
-		if u.role == 1 and Data.perk(u,2,1):
-			u.shield = 2
+		u.charges = spec.charges
+		u.hp = spec.start_hp
+		u.shield = spec.shield
 	for pair in board.enemies:
 		_add_enemy(pair[1],pair[0])
 	_routes.clear()
@@ -86,7 +83,7 @@ func routes(id, action = "move"):
 	var u = s.units[id]
 	var budget = u.pace
 	if action == "skill" and u.role == 0:
-		budget = 6 if Data.perk(u,0,0) else 4
+		budget = Data.slip_steps(u)
 	var key = id * 100 + budget
 	if not _routes.has(key):
 		_routes[key] = Board.reach(s.cells,s.units,u.pos,budget)
@@ -185,8 +182,8 @@ func preview(id, action, pos):
 		return p
 	if action == "skill" and u.role == 1:
 		p.pos = u.pos
-		p.cells = Board.circle(u.pos,4 if Data.perk(u,0,1) else 2)
-		p.shield = 5 if Data.perk(u,1,1) else 3
+		p.cells = Board.circle(u.pos,Data.dome_range(u))
+		p.shield = Data.dome_strength(u)
 		return p
 	if pos < 0 or pos >= Board.SIZE:
 		return _reject("マスを選択")
@@ -205,12 +202,12 @@ func preview(id, action, pos):
 		p.cost = 0 if action == "skill" else 1
 		return p
 	if action == "charge":
-		var radius = 7 if u.role == 3 else 5
+		var radius = Data.charge_range(u)
 		if Board.distance(u.pos,pos) > radius:
 			return _reject("到達範囲外　%d マスまで" % radius)
 		p.cells = Board.circle(pos,1.45)
-		p.damage = (4 + 2*int(Data.perk(u,2,1))) if u.role == 3 else 3
-		p.safe = u.role == 3 and Data.perk(u,0,1)
+		p.damage = Data.charge_power(u)
+		p.safe = Data.charge_safe(u)
 		p.friendly = false
 		p.breaks = 0
 		p.hits = 0
@@ -241,11 +238,13 @@ func preview(id, action, pos):
 		if other.hp <= 0 and (not Data.perk(u,2,1) or u.rescue <= 0):
 			return _reject("復帰には緊急起動が必要")
 		var extended = Data.perk(u,0,1)
-		if Board.distance(u.pos,pos) > (8 if extended else 5):
+		if Board.distance(u.pos,pos) > Data.repair_range(u):
 			return _reject("修復範囲外")
 		if not extended and Board.trace(s.cells,u.pos,pos) >= 0:
 			return _reject("射線なし")
-		p.heal = 8 if Data.perk(u,1,0) else 5
+		p.heal = Data.repair_power(u)
+		p.barrier = 3 if Data.perk(u,1,1) else 0
+		p.revive = other.hp <= 0
 		if Data.perk(u,0,0):
 			p.cells = Board.circle(pos,2)
 		return p
@@ -292,7 +291,19 @@ func forecast(id, action, pos):
 		p.absorbed = mini(p.damage, victim.shield)
 	elif p.has("heal"):
 		var patient = s.units[p.target]
-		p.restored = mini(p.heal, patient.max_hp-patient.hp)
+		p.restored = mini(p.heal,patient.max_hp-patient.hp)
+		p.added = maxi(0,p.barrier-patient.shield)
+		p.secondary = 0
+		for ally in living(FRIEND):
+			if ally.id!=patient.id and ally.pos in p.cells:
+				p.secondary += mini(2,ally.max_hp-ally.hp)
+	elif action=="skill" and p.legal and s.units[id].role==3:
+		p.tagged = 0
+		p.interrupted = 0
+		for target in living(FOE):
+			if target.pos in p.cells:
+				p.tagged += 1
+				p.interrupted += int(target.has("echo") and not target.mark)
 	return p
 
 func exposure(id, pos, path = [], silent = false):
@@ -402,15 +413,14 @@ func act(id,action,pos):
 							continue
 						if ally.id == other.id:
 							ally.hp = mini(ally.max_hp,ally.hp+p.heal)
-							if Data.perk(u,1,1):
-								ally.shield = maxi(ally.shield,3)
+							ally.shield = maxi(ally.shield,p.barrier)
 						elif ally.hp > 0:
 							ally.hp = mini(ally.max_hp,ally.hp+2)
 					events.append({"type":"support","id":id,"pos":p.pos,"label":"再接続","cells":p.cells})
 				3:
 					for foe in living(FOE):
 						if foe.pos in p.cells:
-							foe.mark = 2 if Data.perk(u,1,0) else 1
+							foe.mark = maxi(foe.mark,Data.tag_turns(u))
 					events.append({"type":"support","id":id,"pos":p.pos,"label":"共鳴","cells":p.cells})
 			_note(u.name + "　" + action_name(u,action))
 		"watch":
@@ -486,7 +496,7 @@ func _damage(source,other,amount):
 		_note(other.name + "　機能停止")
 		if source.team != other.team:
 			source.kills += 1
-			if source.team == FRIEND and source.role == 0 and Data.perk(source,2,1) and not source.chain and s.phase == FRIEND:
+			if source.team == FRIEND and source.hp>0 and source.role == 0 and Data.perk(source,2,1) and not source.chain and s.phase == FRIEND:
 				source.ap = mini(2,source.ap+1)
 				source.chain = true
 		if s.carrier == other.id:

@@ -28,6 +28,8 @@ var modal = ""
 var slot = 0
 var member = 0
 var choice = 0
+var showcase
+var rotating_suit = false
 var active = 0
 var pad_index = 0
 var echo_index = 0
@@ -300,12 +302,32 @@ func _select(id,recenter = true):
 	_replot()
 	audio.cue("pick")
 
+func _pick_member(id):
+	if id<0 or id>=campaign.roster.size():
+		return
+	member = id
+	var position = campaign.squad.find(member)
+	if position>=0:
+		slot = position
+	if showcase:
+		showcase.display(self)
+
+func _back():
+	rotating_suit = false
+	if modal=="promote" and showcase:
+		modal = "growth"
+		return
+	if showcase:
+		showcase.queue_free()
+		showcase = null
+	modal = ""
+
 func choose(key):
 	if not key:
 		return
 	audio.cue("click")
 	if key == "close":
-		modal = ""
+		_back()
 		return
 	if key == "confirm":
 		var was = modal
@@ -323,6 +345,11 @@ func choose(key):
 					if _save():
 						notify(campaign.roster[member].name+"　昇進しました")
 						audio.cue("win")
+						if showcase: showcase.display(self)
+					else:
+						campaign.roster[member].perks.pop_back()
+				if showcase:
+					modal = "growth"
 		return
 	if page=="title":
 		if key=="profiles":
@@ -372,11 +399,19 @@ func choose(key):
 		if Campaign.switch_member(campaign,slot,member):
 			_save()
 	elif key.begins_with("person_"):
-		member = key.get_slice("_",1).to_int()
-		var position = campaign.squad.find(member)
-		if position >= 0:
-			slot = position
-	elif key.begins_with("promote_"):
+		_pick_member(key.get_slice("_",1).to_int())
+	elif key=="growth" and page=="base" and not modal:
+		showcase = preload("res://view/showcase.gd").new()
+		add_child(showcase)
+		showcase.setup(self)
+		modal = "growth"
+	elif key in ["next_member","prev_member"] and modal=="growth":
+		_pick_member(posmod(member+(1 if key=="next_member" else -1),campaign.roster.size()))
+	elif key in ["spin_left","spin_right"] and modal=="growth":
+		showcase.spin(PI/4 if key=="spin_left" else -PI/4)
+	elif key.begins_with("promote_") and page=="base" and modal in ["","growth"]:
+		if not Data.ready_for_promotion(campaign.roster[member]):
+			return
 		choice = key.get_slice("_",1).to_int()
 		modal = "promote"
 	elif key in ["prev_op","next_op"] and campaign.completed:
@@ -729,6 +764,11 @@ func _input(event):
 		_key(event.keycode)
 	elif event is InputEventMouseMotion:
 		ui.mouse = event.position
+		if rotating_suit and modal=="growth":
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				showcase.spin(event.relative.x*0.011,true)
+			else:
+				rotating_suit = false
 		if dragging and not modal and page == "battle":
 			world.pan(-event.relative*0.034)
 		_update_hover(event.position)
@@ -736,11 +776,13 @@ func _input(event):
 		ui.mouse = event.position
 		if event.button_index == MOUSE_BUTTON_MIDDLE:
 			dragging = event.pressed
+		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			rotating_suit = false
 		if not event.pressed:
 			return
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			if modal:
-				modal = ""
+				_back()
 			elif page == "battle" and not busy:
 				_clear()
 			return
@@ -748,6 +790,9 @@ func _input(event):
 			if ui.drawn_page != page or ui.drawn_modal != modal:
 				return # The preceding input already changed screens this frame.
 			var key = ui.key_at(event.position)
+			if key=="spin" and modal=="growth":
+				rotating_suit = true
+				return
 			if key:
 				if not busy:
 					choose(key)
@@ -767,7 +812,16 @@ func _key(code):
 		return
 	if modal:
 		if code == KEY_ESCAPE or (modal=="guide" and code == KEY_F1):
-			modal = ""
+			_back()
+		elif modal=="growth":
+			match code:
+				KEY_T: _back()
+				KEY_LEFT: choose("prev_member")
+				KEY_RIGHT: choose("next_member")
+				KEY_Q: choose("spin_left")
+				KEY_E: choose("spin_right")
+				KEY_1: choose("promote_0")
+				KEY_2: choose("promote_1")
 		elif code == KEY_ENTER and modal in ["promote","end","leave","quit","repeat","charge","deploy"]:
 			choose("confirm")
 		return
@@ -780,6 +834,8 @@ func _key(code):
 		if code == KEY_ESCAPE:
 			modal = "quit"
 	elif page == "base":
+		if code == KEY_T:
+			choose("growth")
 		if code == KEY_ENTER:
 			choose("deploy")
 		if code == KEY_ESCAPE:

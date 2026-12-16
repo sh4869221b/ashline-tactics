@@ -160,7 +160,6 @@ static func harness(g,role,paint,tone,bulk):
 		g.box(Vector3(-0.073+0.018*j,0.431,-0.244),Vector3(0.013,0.015,0.002),G.tone(tone,0.055) if j<4 else CLOTH)
 	g.box(Vector3(-0.053,0.414,-0.244),Vector3(0.049,0.004,0.002),G.tone(PALE,0.21))
 	g.panel(Vector3(0.068,0.425,-0.223),Vector3(0.067,0.071,0.016),COAT,0.007,0.003)
-	serial(g,Vector3(0.068,0.427,-0.232),0.034,7,PALE)
 	g.panel(Vector3(0,0.37,-0.212),Vector3(0.181,0.023,0.021),SEAL,0.005,0.003)
 	for j in range(13):
 		g.box(Vector3(-0.076+j*0.012,0.37,-0.224),Vector3(0.005,0.011,0.002),BINDING if j%3 else PALE)

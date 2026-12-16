@@ -5,6 +5,10 @@ extends SceneTree
 # Vary seating and promotion paths on the next pass. Check every position
 # and load a JSON copy mid-mission. A loss is a balance sample, while an
 # invalid command, state, or save is an error.
+# XOR each rank with a separate bit. The first two passes reproduce the
+# alternating choices used by earlier tests. Eight passes cover all eight
+# rank paths for a fixed seat, even when the seating order changes.
+const BRANCH_MASKS = [0,7,2,5,4,3,1,6]
 const Campaign = preload("res://core/campaign.gd")
 const Mission = preload("res://core/battle.gd")
 const Pilot = preload("res://tests/pilot.gd")
@@ -96,7 +100,9 @@ func _team(group,index,level,pass_id):
 			return
 		for m in c.roster:
 			if Data.ready_for_promotion(m):
-				if not Campaign.promote(c,m.id,(pass_id+index+m.id+m.perks.size())%2):
+				var flip = (BRANCH_MASKS[pass_id%8] >> m.perks.size()) & 1
+				var choice = (flip+index+m.id+m.perks.size())%2
+				if not Campaign.promote(c,m.id,choice):
 					error = "unable to promote"
 					return
 		if not archive.valid({"campaign":c,"battle":{}}):
@@ -105,6 +111,7 @@ func _team(group,index,level,pass_id):
 	if c.completed == record.has("loss"):
 		error = "completion mismatch"
 		return
+	record.paths = c.squad.map(func(id): return c.roster[id].perks)
 	print("CREW ",JSON.stringify(record))
 
 func _initialize():

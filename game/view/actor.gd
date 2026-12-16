@@ -39,6 +39,8 @@ var at_cover = false
 var clock = 0.0
 var facing = 0.0
 var actor_id = 0
+var service = 0
+var grade = 0
 var on_display = false
 
 func setup(unit,material,library = {}):
@@ -57,6 +59,8 @@ func setup(unit,material,library = {}):
 	helmet = Node3D.new()
 	torso.add_child(helmet)
 	if team == 0:
+		service = maxi(0,unit.get("member",actor_id))+1
+		grade = unit.get("perks",[]).size()
 		_operator()
 	else:
 		_machine()
@@ -83,7 +87,8 @@ func _operator():
 	paint = [Color("526f72"),Color("756a57"),Color("aab7b3"),Color("5c6071")][role]
 	bulk = [0.95,1.13,0.99,1.05][role]
 	_mount(torso,"Harness",_harness)
-	_mount(helmet,"Visor",_head)
+	_mount(torso,"Insignia%dG%d"%[service,grade],_insignia)
+	_mount(helmet,"Visor"+("B" if service>4 else "A"),_head)
 	helmet.position = Vector3(0,0.603,-0.038)
 	helmet.scale = Vector3.ONE*0.938
 	for side in [-1,1]:
@@ -143,9 +148,18 @@ func _pack(g):
 		g.pipe(Vector3(0.114,0.425,0.22),Vector3(0.147,0.797,0.25),0.012,0.006,BLACK)
 	g.box(Vector3(0,0.44,0.182+depth),Vector3(w*0.47,0.028,0.015),G.tone(tone,0.03))
 
+func _insignia():
+	var g = G.new()
+	Gear.serial(g,Vector3(0.068,0.427,-0.232),0.034,service,Gear.PALE)
+	# One raised gold pip per qualification, below the service number.
+	for j in grade:
+		g.box(Vector3(0.085-0.017*j,0.400,-0.232),Vector3(0.013,0.006,0.003),G.tone("edb566",0.25))
+	return g.mesh()
+
 func _head():
 	var g = G.new()
-	Gear.hood(g,role,paint,tone)
+	var shell = paint if service<=4 else paint.lightened(0.32)
+	Gear.hood(g,role,shell,tone)
 	return g.mesh()
 
 func _leg(side):

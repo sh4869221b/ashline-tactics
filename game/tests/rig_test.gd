@@ -52,6 +52,11 @@ static func run(test):
 				shared = false
 		test.verify(shared,"mesh reuse and independent surface overrides")
 		test.verify(other.crouch==0.0 and rig.crouch>0.99 and other.helmet != rig.helmet,"independent poses")
+		var reserve = Actor.new().setup({"id":role,"team":0,"member":role+4,"role":role,"hp":7,"perks":[1,0,1]},matte,library)
+		test.verify(reserve.service==role+5 and reserve.grade==3 and reserve.torso.get_node("Harness").mesh==rig.torso.get_node("Harness").mesh,"same suit shares body")
+		test.verify(reserve.helmet.get_child(0).mesh!=rig.helmet.get_child(0).mesh,"reserve helmet has independent livery")
+		_inspect(test,reserve.find_children("*","MeshInstance3D",true,false),"reserve "+str(role))
+		reserve.free()
 		other.free()
 		triangles += tally
 		rig.free()

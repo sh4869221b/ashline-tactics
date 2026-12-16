@@ -336,7 +336,7 @@ func _base():
 			if row==0 and j == app.slot:
 				_rect(xx+7,yy+94,202,3,GOLD)
 	var m = c.roster[app.member]
-	var info = Data.stats(m)
+	var info = Data.stats(m,c.difficulty)
 	var accent = Color(info.tone)
 	var rank = m.perks.size()
 	_rect(dx,y+428,900,310,FADE)
@@ -353,8 +353,9 @@ func _base():
 		_button("swap",c.roster[c.squad[app.slot]].name+"と交代",dx+702,y+453,175,47,true,true,"",17)
 	else:
 		_txt("出撃枠   %02d" % (app.slot+1),dx+713,y+461,18,GOLD,156,2)
-	var stats_line = "耐久 %d　　移動 %d　　射程 %d　　基礎命中 %d%%　　威力 %d　　任務 %d　　撃破 %d" % [info.hp-m.recover*2,info.pace,info.range,info.aim,info.power,m.missions,m.kills]
+	var stats_line = "耐久 %d　　移動 %d　　射程 %d　　基礎命中 %d%%　　威力 %d　　任務 %d　　撃破 %d" % [info.start_hp,info.pace,info.range,info.aim,info.power,m.missions,m.kills]
 	_txt(stats_line,dx+24,y+520,17,SOFT,854)
+	_button("growth","能力一覧  T",dx+702,y+551,175,39,false,true,"",16)
 	if Data.ready_for_promotion(m):
 		_txt("昇進先を選択　　"+Data.GRADES[rank+1]+"　／　一度だけ選択可能",dx+23,y+561,17,GOLD)
 		for j in 2:
@@ -368,7 +369,7 @@ func _base():
 	else:
 		_txt(info.skill,dx+24,y+567,21,accent)
 		_txt("再使用　%d ターン" % info.cool,dx+203,y+572,16,DIM)
-		_para(info.detail,dx+24,y+607,844,17,WHITE,27)
+		_para(Data.skill_description(m),dx+24,y+607,844,17,WHITE,27)
 		var letters = []
 		for i in rank:
 			letters.append(Data.PERKS[m.role][i][m.perks[i]][0])
@@ -417,9 +418,12 @@ func _profile_panel(x,y,w):
 
 func _modal():
 	_rect(0,0,screen_w,screen_h,Color("03090ed9"))
+	if app.modal=="growth":
+		preload("res://view/dossier.gd").draw(self,app)
+		return
 	var wide = app.modal == "guide"
 	var w = 1140 if wide else (848 if app.modal=="profiles" else 704)
-	var h = {"guide":738,"profiles":651,"settings":606,"new":530,"pause":530}.get(app.modal,340)
+	var h = {"guide":738,"promote":420,"profiles":651,"settings":606,"new":530,"pause":530}.get(app.modal,340)
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
@@ -493,7 +497,14 @@ func _modal():
 					detail = "反響波の範囲内に %d 人います。退避か防御で回避できます。このまま残り AP を放棄しますか？" % risk
 			if app.modal == "promote":
 				var m = app.campaign.roster[app.member]
-				detail = m.name+"　「"+Data.PERKS[m.role][m.perks.size()][app.choice][0]+"」\n"+detail
+				var perk = Data.PERKS[m.role][m.perks.size()][app.choice]
+				var advanced = m.duplicate(true)
+				advanced.perks.append(app.choice)
+				var now = Data.stats(m,app.campaign.difficulty)
+				var after = Data.stats(advanced,app.campaign.difficulty)
+				var gain = "最大耐久 %d → %d　　 命中 %d → %d%%" % [now.hp,after.hp,now.aim,after.aim]
+				if after.pace!=now.pace: gain += "　　 移動 %d → %d" % [now.pace,after.pace]
+				detail = m.name+"　「"+perk[0]+"」　／　"+Data.GRADES[advanced.perks.size()]+"\n"+perk[1]+"\n"+gain+"\n"+detail
 			_para(detail,x+40,y+117,w-80,20,SOFT,35)
 			_button("close","キャンセル",x+40,y+h-95,245,59)
 			_button("confirm","上書きして開始" if app.modal=="replace" else "確定",x+w-345,y+h-95,304,59,true)
@@ -1016,7 +1027,7 @@ func _hud():
 		var action = ACTIONS[j]
 		var xx = dx+310+j*179
 		var status = b.available(u.id,action)
-		var hint = Data.ROLES[u.role].detail if action == "skill" else HINTS[j]
+		var hint = Data.skill_description(u) if action == "skill" else HINTS[j]
 		var enabled = status == "" and not app.busy
 		var hover = _hit("act_"+action,xx,y+17,166,80,status if status else hint,enabled)
 		var on = app.action == action and enabled
@@ -1097,17 +1108,21 @@ func _forecast(y):
 			text = "防御で反響波の被害 −%d を無効化　　回避 ＋23" % p.echo_blocked
 			col = MINT
 		elif p.has("restored"):
-			text = "%s　耐久 ＋%d" % [b.s.units[p.target].name,p.restored]
+			text = "%s　%s ＋%d" % [b.s.units[p.target].name,"復帰" if p.revive else "耐久",p.restored]
+			if p.added: text += "　障壁 ＋%d" % p.added
+			if p.secondary: text += "　周囲の回復計 ＋%d" % p.secondary
 			col = MINT
 		elif p.has("shield"):
 			var count = b.living(0).filter(func(ally): return ally.pos in p.cells).size()
 			text = "防護ドーム　　範囲内の味方 %d 人　　障壁 %d" % [count,p.shield]
 			col = MINT
-		elif action == "skill":
-			text = Data.ROLES[u.role].detail
-			if u.role==3 and p.target>=0 and b.s.units[p.target].has("echo"):
-				text = "共鳴タグ　　予告中の反響波を解除。味方全員の命中 ＋20、威力 ＋1"
+		elif p.has("tagged"):
+			text = "共鳴タグ　%d 機　%d ターン　命中 ＋20　威力 ＋1" % [p.tagged,Data.tag_turns(u)]
+			if p.interrupted:
+				text += "　反響波 %d 件解除" % p.interrupted
 				col = MINT
+		elif action == "skill":
+			text = Data.skill_description(u)
 		else:
 			text = HINTS[ACTIONS.find(action)]
 	elif u.ap == 0:
@@ -1115,7 +1130,7 @@ func _forecast(y):
 	elif action == "move":
 		text = "左クリック　移動先・敵を選択　　 Tab　隊員変更　　 Q / E　回転　　 ホイール　拡縮"
 	elif action == "skill":
-		text = Data.ROLES[u.role].detail
+		text = Data.skill_description(u)
 	else:
 		text = HINTS[ACTIONS.find(action)]
 	var x = w*0.5-431
