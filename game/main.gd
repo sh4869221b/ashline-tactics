@@ -126,6 +126,10 @@ func _apply_hdr():
 	hdr_status = "requested"
 	window.output_max_linear_value_changed.connect(_hdr_range_changed)
 	window.hdr_output_requested = true
+	if not window.hdr_output_requested:
+		hdr_status = "fallback"
+		notify("HDR：画面がHDR出力を受け付けないためSDRで表示します。",7.0)
+		return
 	_hdr_range_changed(window.get_output_max_linear_value())
 	if hdr_status=="requested":
 		notify("HDR を要求しました。表示機器の HDR 出力は未確認です。",7.0)
