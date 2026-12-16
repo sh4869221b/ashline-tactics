@@ -423,7 +423,7 @@ func _modal():
 		return
 	var wide = app.modal == "guide"
 	var w = 1140 if wide else (848 if app.modal=="profiles" else 704)
-	var h = {"guide":738,"promote":420,"profiles":651,"settings":606,"new":530,"pause":530}.get(app.modal,340)
+	var h = {"guide":738,"promote":420,"profiles":651,"settings":676,"new":530,"pause":530}.get(app.modal,340)
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
@@ -468,9 +468,9 @@ func _modal():
 				_txt(["耐久と制限時間に余裕。初めての作戦向け。","通常の防衛網。地形を活かして攻略。","強化された警備機。熟練者向け。"][j],x+176,row+24,17,SOFT,w-237)
 		"settings":
 			var opt = app.prefs
-			var labels = ["音量　%d%%" % roundi(opt.volume*100),"環境音楽","演出速度","影の描画","雨と海霧","全画面"]
-			var keys = ["volume","score","speed","shadows","weather","window"]
-			var values = ["調整","オン" if opt.score else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.shadows else "オフ","オン" if opt.weather else "オフ","切り替え"]
+			var labels = ["音量　%d%%" % roundi(opt.volume*100),"環境音楽","演出速度","行動にカメラを追従","影の描画","雨と海霧","全画面"]
+			var keys = ["volume","score","speed","follow","shadows","weather","window"]
+			var values = ["調整","オン" if opt.score else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.follow else "オフ","オン" if opt.shadows else "オフ","オン" if opt.weather else "オフ","切り替え"]
 			for j in keys.size():
 				var yy = y+118+j*70
 				_txt(labels[j],x+42,yy+10,20)
@@ -583,7 +583,7 @@ func _intel(position, p):
 	elif p.has("chance"):
 		var foe = s.units[p.target]
 		var actor = s.units[app.active]
-		heading = foe.name
+		heading = app.playback.unit_name(foe)
 		caption = "耐久  %d / %d　　射程  %d" % [foe.hp,foe.max_hp,foe.range]
 		color = GOLD if p.legal else RED
 		if foe.has("echo"):
@@ -884,7 +884,7 @@ func _board():
 		_pad_markers(b,occupied)
 	if ready and value.has("path"):
 		occupied.append(Rect2(world.screen(cell)-Vector2(35,37),Vector2(70,65)))
-	for unit in s.units:
+	for unit in app.playback.visible_units(b):
 		# A newly announced reinforcement has no rig until its arrival event.
 		if unit.hp <= 0 or not world.rigs.has(unit.id):
 			continue
@@ -950,7 +950,8 @@ func _hud():
 	var b = app.battle
 	var s = b.s
 	var op = Data.OPS[s.stage]
-	var u = s.units[app.active]
+	var field_units = app.playback.visible_units(b)
+	var u = field_units[app.active]
 	var mine = s.phase == 0
 	var x = 26
 	var top = 26
@@ -988,7 +989,7 @@ func _hud():
 	_txt("自軍フェーズ" if mine else "警備機が行動中",right-212,top+12,15,color,188,1)
 	_button("end","ターン終了" if mine else "処理中",right-199,top+41,179,44,true,mine and not app.busy,"残り AP を放棄して敵フェーズへ。Space キーでも実行。",17)
 	for i in 4:
-		var unit = s.units[i]
+		var unit = field_units[i]
 		var yy = screen_h*0.5-148+i*77
 		var col = Color(Data.ROLES[unit.role].tone)
 		var pick = i == app.active
@@ -1049,9 +1050,16 @@ func _hud():
 		var pos = app.target if app.target >= 0 else app.hovered
 		_intel(pos,app.prediction)
 		_forecast(y)
-	elif app.busy and s.phase == 1:
-		_rect(screen_w*0.5-130,28,260,50,FADE)
-		_txt("警備機の行動",screen_w*0.5-124,36,20,RED,248,1)
+	else:
+		var stream = app.playback
+		var px = screen_w*0.5-273
+		var tint = MINT if stream.friendly else RED
+		if stream.headline:
+			_rect(px,28,546,78,FADE)
+			_rect(px,28,4,78,tint)
+			_txt(stream.headline,px+21,36,20,tint,339)
+			_txt(stream.detail,px+21,69,16,WHITE,339)
+			_button("skip","演出省略  Space",px+371,44,158,45,false,not stream.skipped,"",15)
 
 func _forecast(y):
 	var w = screen_w

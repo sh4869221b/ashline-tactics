@@ -16,6 +16,7 @@ timeout 300 "$stage/ASHLINE/ASHLINE" --verbose --audio-driver Dummy --resolution
 grep -q ASHLINE_CAPTURE_OK out/capture.log
 grep -q ASHLINE_RETRY_OK out/capture.log
 grep -q ASHLINE_PROFILES_OK out/capture.log
+grep -q ASHLINE_TRACKING_OK out/capture.log
 if [[ -n "${ASHLINE_EXPECT_DISPLAY:-}" ]]; then
     grep -Fq "ASHLINE_DISPLAY $ASHLINE_EXPECT_DISPLAY " out/capture.log
 fi

@@ -117,6 +117,10 @@ func run(controller,args):
 	var original_dock = app.world.docks.get_instance_id()
 	await _render_check("01-title")
 	await _button("settings")
+	await _button("follow")
+	_check(not app.prefs.follow,"disable event camera")
+	await _button("follow")
+	_check(app.prefs.follow,"restore event camera")
 	await _button("weather")
 	_check(not app.world.atmosphere.visible,"disable rain and mist")
 	await _button("weather")
@@ -243,8 +247,7 @@ func run(controller,args):
 		app._click_cell(tile)
 	_press(KEY_ENTER)
 	_check(app.battle.s.units[0].pos==tile,"movement")
-	_press(KEY_SPACE)
-	_press(KEY_ENTER)
+	await _follow_enemy()
 	_check(app.battle.s.round==2,"opposition turn")
 	if renders:
 		app.world.target_zoom = 16.4
@@ -266,6 +269,38 @@ func run(controller,args):
 	if press and not failed:
 		await _survey()
 	_finish()
+
+func _follow_enemy():
+	var control = app.Mission.new().restore(app.battle.s.duplicate(true))
+	control.end_turn()
+	while control.s.phase==1 and not control.s.result:
+		control.enemy_step()
+	var w = app.world
+	w.target_focus = w.location(Board.at(0,13))
+	w.target_zoom = 7.6
+	w.snap()
+	var original = w.target_focus
+	app.prefs.speed = 0
+	_press(KEY_SPACE)
+	_press(KEY_ENTER)
+	var frames = 0
+	var elapsed = 0.0
+	while app.busy and (not app.playback.headline or not app.playback.pans) and elapsed<5.0:
+		await _frame()
+		frames += 1
+		elapsed += app.get_process_delta_time()
+	_check(app.busy and app.playback.pans>0 and w.target_focus!=original,"follow an otherwise offscreen activation")
+	_press(KEY_SPACE)
+	_check(app.playback.skipped,"keyboard interrupts playback")
+	while app.busy and elapsed<9.0:
+		await _frame()
+		frames += 1
+		elapsed += app.get_process_delta_time()
+	_check(not app.busy and w.target_zoom==7.6 and w.target_focus==original,"restore player framing after enemy turn")
+	_check(control.s==app.battle.s,"same opposition result with and without playback")
+	app.prefs.speed = 2
+	w.home()
+	print("ASHLINE_TRACKING_OK pans=",app.playback.pans," frames=",frames)
 
 # One route, one viewpoint, one change to the field. Exercise the UI before
 # and after the real breach instead of rendering a synthetic comparison.

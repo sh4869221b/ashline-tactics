@@ -20,6 +20,7 @@ func _initialize():
 	preload("res://tests/echo_test.gd").run(self)
 	preload("res://tests/steps_test.gd").run(self)
 	preload("res://tests/travel_test.gd").run(self)
+	preload("res://tests/playback_test.gd").run(self)
 	preload("res://tests/beacon_test.gd").run(self)
 	preload("res://tests/sight.gd").run(self)
 	preload("res://tests/progress.gd").run(self)

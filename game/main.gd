@@ -15,6 +15,7 @@ var assets = {}
 var ui
 var audio
 var fx
+var playback = preload("res://view/playback.gd").new()
 const PROFILE_COUNT = 3
 var profile_root = "user://campaign"
 var profile_list = []
@@ -50,7 +51,7 @@ var float_color = Color.WHITE
 var rewards = []
 var dragging = false
 var view_backup = {}
-var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"speed":0,"profile":0}
+var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"follow":true,"speed":0,"profile":0}
 var testing = false
 var closing = false
 
@@ -361,7 +362,7 @@ func choose(key):
 	if key in ["guide","settings","pause","new","quit","leave","repeat"]:
 		modal = key
 		return
-	if key in ["score","vol_down","vol_up","speed","shadows","weather","window"]:
+	if key in ["score","vol_down","vol_up","speed","shadows","weather","follow","window"]:
 		match key:
 			"score": prefs.score = not prefs.score
 			"vol_down": prefs.volume = maxf(0.0,prefs.volume-0.1)
@@ -369,6 +370,7 @@ func choose(key):
 			"speed": prefs.speed = (prefs.speed+1)%3
 			"shadows": prefs.shadows = not prefs.shadows
 			"weather": prefs.weather = not prefs.weather
+			"follow": prefs.follow = not prefs.follow
 			"window":
 				var current = DisplayServer.window_get_mode()
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if current == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -552,7 +554,10 @@ func _execute(allow_friendly = false):
 	if p.get("friendly",false) and not allow_friendly:
 		modal = "charge"
 		return
+	playback.begin(world,prefs)
+	playback.remember(battle)
 	if not battle.act(active,action,target):
+		playback.finish(world)
 		notify("その行動は実行できません")
 		return
 	busy = true
@@ -561,6 +566,7 @@ func _execute(allow_friendly = false):
 		_save()
 	await _play_events(battle.events)
 	world.sync()
+	playback.finish(world)
 	busy = false
 	if battle.s.result:
 		_result()
@@ -583,10 +589,13 @@ func _enemy_phase():
 		battle.end_turn()
 	_save()
 	audio.cue("enemy")
+	playback.begin(world,prefs)
 	while battle.s.phase == 1 and battle.s.result == "":
+		playback.remember(battle)
 		battle.enemy_step()
 		await _play_events(battle.events)
 		world.sync()
+	playback.finish(world)
 	busy = false
 	if battle.s.result:
 		_result()
@@ -595,8 +604,6 @@ func _enemy_phase():
 		_replot()
 		pad_index = 0
 		echo_index = 0
-		if world.zoom < 20:
-			world.center_on(battle.s.units[active].pos)
 		audio.cue("ready")
 		_save()
 		notify("第 %d ターン　自軍フェーズ" % battle.s.round,1.5)
@@ -604,9 +611,14 @@ func _enemy_phase():
 
 func _play_events(list):
 	var pace = [1.0,0.47,0.0][prefs.speed]
-	if pace == 0.0:
+	if pace == 0.0 or playback.skipped:
 		return
+	if ui.visible and playback.frame(world,list,ui.size):
+		playback.headline = ""
+		await get_tree().create_timer(0.236+0.081*pace).timeout
 	for event in list:
+		if playback.skipped: return
+		playback.cue(event,battle)
 		var rig = world.rigs.get(event.id)
 		var tint = Desk.MINT if event.id < 4 else Desk.RED
 		var dest = world.location(event.pos) if event.has("pos") else Vector3.ZERO
@@ -618,8 +630,10 @@ func _play_events(list):
 				var path = preload("res://view/travel.gd").new()
 				path.build(points,event.silent,rig.team==1,rig.rotation.y)
 				var tween = create_tween()
+				playback.motion_tween = tween
 				tween.tween_method(rig.advance.bind(path,audio),0.0,path.seconds,path.seconds*pace)
 				await tween.finished
+				playback.motion_tween = null
 				rig.finish_step()
 			"fire":
 				rig.look_at_world(dest)
@@ -769,6 +783,7 @@ func _input(event):
 			else:
 				rotating_suit = false
 		if dragging and not modal and page == "battle":
+			if busy: playback.manual()
 			world.pan(-event.relative*0.034)
 		_update_hover(event.position)
 	elif event is InputEventMouseButton:
@@ -793,11 +808,15 @@ func _input(event):
 				rotating_suit = true
 				return
 			if key:
-				if not busy:
+				if key=="skip" and busy:
+					playback.interrupt()
+				elif not busy:
 					choose(key)
 			elif not ui.blocked(event.position) and not modal and page == "battle":
 				_click_cell(_find_cell(event.position))
 		elif page == "battle" and not modal:
+			if busy and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				playback.manual()
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				world.dolly(-2.3)
 			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -808,6 +827,7 @@ func _key(code):
 		choose("window")
 		return
 	if busy:
+		if code==KEY_SPACE: playback.interrupt()
 		return
 	if modal:
 		if code == KEY_ESCAPE or (modal=="guide" and code == KEY_F1):
