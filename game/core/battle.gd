@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Data = preload("res://core/catalog.gd")
+const Opposition = preload("res://core/opposition.gd")
 const Board = preload("res://core/board.gd")
 const FRIEND = 0
 const FOE = 1
@@ -533,46 +534,21 @@ func enemy_step():
 	return true
 
 func _enemy_action(u):
-	var targets = living(FRIEND)
-	if targets.is_empty():
+	if living(FRIEND).is_empty():
 		return
-	var r = routes(u.id)
-	var best_score = -INF
-	var best_cell = u.pos
-	var best_target = -1
-	for k in r.cost:
-		var local_score = -INF
-		var target = -1
-		for other in targets:
-			var dist = Board.distance(k,other.pos)
-			var defensive = Board.cover(s.cells,k,other.pos)
-			var score = -dist * 3.0 + defensive * 3.0 - r.cost[k] * 0.15
-			var visible = false
-			if dist <= u.range:
-				var stats = pulse_stats(u,other,k)
-				visible = stats.legal
-				if visible:
-					score = 70.0 + stats.chance * 0.6 + defensive * 6.0 - r.cost[k]*0.2
-					score += 7 if other.hp <= u.power else 0
-					score += 8 if other.id == s.carrier else 0
-					score += 2.0 * s.cells[k].level
-					score -= dist if u.role == 1 else absf(4.0-dist)
-			if score > local_score:
-				local_score = score
-				target = other.id if visible else -1
-		if local_score > best_score:
-			best_score = local_score
-			best_target = target
-			best_cell = k
-	if best_cell != u.pos:
-		_move(u,Board.path(r,best_cell),false)
-	if u.hp == 0:
+	var intent = Opposition.plan(self,u)
+	if intent.pos != u.pos:
+		_move(u,Board.path(routes(u.id),intent.pos),false)
+	if u.hp <= 0:
 		return
-	if best_target >= 0:
-		_fire(u,s.units[best_target],false)
+	if intent.target >= 0:
+		_fire(u,s.units[intent.target],false)
 	else:
 		u.watch = 1
 		events.append({"type":"stance","id":u.id,"pos":u.pos,"label":"監視"})
+
+func incoming():
+	return Opposition.arrivals(s,s.round+1)
 
 func _begin_round():
 	if s.mode == "hold":
@@ -588,10 +564,7 @@ func _begin_round():
 	_evaluate()
 	if s.result:
 		return
-	if s.mode == "hold" and s.round in [3,5,7]:
-		_reinforce([Board.at(1,0),Board.at(14,1)])
-	if s.mode == "carry" and s.round == 5:
-		_reinforce([Board.at(0,10),Board.at(15,10)])
+	_reinforce(Opposition.arrivals(s,s.round))
 	for u in living(FRIEND):
 		u.ap = 2
 		u.brace = false
@@ -607,9 +580,10 @@ func _begin_round():
 	_note("第 %d ターン　自軍" % s.round)
 
 func _reinforce(points):
-	for pos in points:
+	for pad in points:
+		var pos = pad.pos
 		if occupant(pos) < 0 and Board.walkable(s.cells[pos]):
-			var u = _add_enemy(1 if s.round <= 4 else 0,pos)
+			var u = _add_enemy(pad.role,pos)
 			events.append({"type":"arrival","id":u.id,"pos":pos,"label":"増援"})
 			_note("新たな警備機が出現")
 

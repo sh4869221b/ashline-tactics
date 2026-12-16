@@ -24,6 +24,7 @@ var slot = 0
 var member = 0
 var choice = 0
 var active = 0
+var pad_index = 0
 var busy = false
 var hovered = -1
 var target = -1
@@ -172,6 +173,7 @@ func _deploy(resume = {}):
 	battle = Mission.new().start(campaign) if resume.is_empty() else Mission.new().restore(resume)
 	_build_world(battle)
 	active = maxi(0,battle.next_ready())
+	pad_index = 0
 	log_open = false
 	grid = true
 	dragging = false
@@ -299,6 +301,14 @@ func choose(key):
 			_select(n,n==active)
 		elif key.begins_with("act_"):
 			_choose_action(key.get_slice("_",1))
+		elif key == "incoming":
+			var pads = battle.incoming()
+			if not pads.is_empty():
+				var pad = pads[pad_index%pads.size()]
+				world.center_on(pad.pos)
+				world.target_zoom = minf(world.target_zoom,23.0)
+				pad_index += 1
+				notify("次の増援　" + Data.FOES[pad.role].name + "　／　入口を占めると阻止",2.5)
 		elif key == "inspect":
 			_toggle_view()
 		elif key == "cut":
@@ -435,6 +445,7 @@ func _enemy_phase():
 		_result()
 	else:
 		active = maxi(0,battle.next_ready())
+		pad_index = 0
 		if world.zoom < 20:
 			world.center_on(battle.s.units[active].pos)
 		audio.cue("ready")

@@ -15,6 +15,7 @@ func _initialize():
 	results()
 	preload("res://tests/rig_test.gd").run(self)
 	preload("res://tests/weather_test.gd").run(self)
+	preload("res://tests/opposition_test.gd").run(self)
 	preload("res://tests/sight.gd").run(self)
 	preload("res://tests/progress.gd").run(self)
 	finish()

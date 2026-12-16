@@ -484,7 +484,7 @@ func _intel(position, p):
 	var focus = app.world.screen(position)
 	if focus.x >= x-40 and focus.y >= y-40 and focus.y <= y+395:
 		x = 203
-		if app.log_open: y = 366
+		if app.log_open: x = 611
 	if Rect2(x-6,y-6,w+12,365).has_point(mouse) and app.target < 0:
 		return
 	var color = MINT
@@ -504,12 +504,16 @@ func _intel(position, p):
 		rows.append(["半遮蔽","%d 機" % f.cover[1],MINT])
 		rows.append(["遮蔽なし","%d 機" % uncovered,RED if uncovered else DIM])
 		rows.append(["経路上の監視","%d 回" % risk,RED if risk else MINT])
+		for pad in b.incoming():
+			if pad.pos == position:
+				rows.append(["増援地点","占領で阻止",MINT])
 	elif p.has("chance"):
 		var foe = s.units[p.target]
 		var actor = s.units[app.active]
 		heading = foe.name
 		caption = "耐久  %d / %d　　射程  %d" % [foe.hp,foe.max_hp,foe.range]
 		color = GOLD if p.legal else RED
+		rows.append(["行動傾向",["高所を優先","側面に回る","端末を防衛","保護中は固定"][foe.role],SOFT])
 		rows.append(["基礎命中","%d%%" % actor.aim,WHITE])
 		rows.append(["地形の高低差","%+d" % (10 * signi(p.high)),MINT if p.high > 0 else DIM])
 		rows.append([["遮蔽なし","半遮蔽","全遮蔽"][p.cover],str(-[0,22,40][p.cover]),RED if p.cover else DIM])
@@ -598,6 +602,44 @@ func _badge(pt, bar_w, extra, occupied):
 		_line(Vector2(pt.x,box.end.y),pt+Vector2(0,7),Color(SOFT,0.82),1.1)
 	return box
 
+func _pad_markers(b,occupied):
+	for pad in b.incoming():
+		var k = pad.pos
+		var filled = b.occupant(k)>=0
+		var tint = MINT if filled else RED
+		_cell(k,tint,0.12,1.9,0.86)
+		var ground = app.world.screen(k,0.13)
+		var center = app.world.screen(k,1.2)
+		if filled:
+			_ring(k,0.74,MINT,2.4)
+			continue
+		if center.x < 12 or center.x > screen_w-12 or center.y<0 or center.y>screen_h:
+			continue
+		draw_dashed_line(ground,center,BLACK,4,6)
+		draw_dashed_line(ground,center,tint,2,6)
+		_diamond(center,14,BLACK,true)
+		_diamond(center,14,tint)
+		_en("!",center.x-8,center.y-12,18,tint,16,1)
+		occupied.append(Rect2(center-Vector2(17,17),Vector2(34,34)))
+
+func _warning(x,y,b):
+	var incoming = b.incoming()
+	if incoming.is_empty() or app.busy:
+		return 0
+	var count = 0
+	for pad in incoming:
+		count += int(b.occupant(pad.pos)<0)
+	var tint = MINT if count==0 else RED
+	var tip = "次の自軍フェーズ開始時に出現。入口のマスを占めると阻止。クリックで順に表示。"
+	var active = _hit("incoming",x,y,398,46,tip)
+	_rect(x,y,398,46,EDGE if active else FADE)
+	_rect(x,y,4,46,tint)
+	_diamond(Vector2(x+23,y+23),12,tint)
+	_en("!",x+16,y+12,17,tint,14,1)
+	_txt("次のターン　増援 %d 機" % count if count>0 else "増援地点を封鎖中",x+46,y+10,16,tint,222)
+	_txt("位置を確認  →",x+264,y+11,15,WHITE,116,2)
+	return 52
+
 func _board():
 	var b = app.battle
 	var s = b.s
@@ -674,6 +716,8 @@ func _board():
 				draw_circle(at,18,INK)
 				_shield(at,11,MINT,grade==2)
 	var occupied = []
+	if ready:
+		_pad_markers(b,occupied)
 	if ready and value.has("path"):
 		occupied.append(Rect2(world.screen(cell)-Vector2(35,37),Vector2(70,65)))
 	for unit in s.units:
@@ -754,11 +798,15 @@ func _hud():
 	_en("OP. %02d    /    %s" % [s.stage+1,op.tag],x+21,top+13,18,GOLD)
 	_txt(op.name,x+20,top+38,22,WHITE)
 	_txt(b.goal(),x+20,top+73,16,MINT,351)
+	var extra = _warning(x,top+114,b) if mine else 0
 	if app.log_open:
-		_rect(x,top+114,398,210,FADE)
-		blockers.append(Rect2(x,top+114,398,210))
-		for i in mini(s.feed.size(),7):
-			_txt(s.feed[-1-i],x+17,top+126+27*i,15,WHITE if i==0 else DIM,362)
+		var row = top+114+extra
+		var lines = mini(s.feed.size(),7)
+		var log_x = x+176
+		_rect(log_x,row,398,lines*27+16,FADE)
+		blockers.append(Rect2(log_x,row,398,lines*27+16))
+		for i in lines:
+			_txt(s.feed[-1-i],log_x+17,row+8+27*i,15,WHITE if i==0 else DIM,362)
 	_rect(right-323,top,323,101,FADE)
 	blockers.append(Rect2(right-323,top,323,101))
 	var color = MINT if mine else RED
@@ -863,6 +911,9 @@ func _forecast(y):
 			else:
 				text += "　　射程内 %d 機　 遮蔽有効 %d 機" % [risk.threats.size(),risk.cover[1]+risk.cover[2]]
 				col = GOLD if risk.cover[0] else MINT
+			for pad in b.incoming():
+				if pad.pos==k:
+					text += "　 増援を阻止"
 		elif action == "pulse" or p.has("chance"):
 			var foe = b.s.units[p.target]
 			text = "%s  耐久 %d　／　%s　／　命中 %d%%　　威力 %d" % [foe.name,foe.hp,["露出","半遮蔽","全遮蔽"][p.cover],p.chance,p.damage]

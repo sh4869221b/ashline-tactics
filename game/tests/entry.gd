@@ -225,6 +225,14 @@ func _survey():
 		await _frame()
 		var tag = app.Data.OPS[index].weather
 		await _shot("%02d-%s" % [12+index,tag],false)
+		if index==2:
+			var before = app.battle.s.duplicate(true)
+			var pads = app.battle.incoming()
+			for pad in pads:
+				await _button("incoming")
+				_check(app.world.target_focus == app.world.location(pad.pos),"focus next arrival")
+			_check(before == app.battle.s,"inspecting an arrival spends no actions")
+			_press(KEY_HOME)
 		_press(KEY_F3)
 		w = app.world
 		w.target_focus = Vector3(0.4,0.9,-1.8)
