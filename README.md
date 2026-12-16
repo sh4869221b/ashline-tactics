@@ -28,6 +28,16 @@ ASHLINE_FSR2=quality ./ASHLINE/ASHLINE
 
 `quality`（幅・高さ約67%）、`balanced`（約59%）、`performance`（50%）から選べます。Vulkanを原寸で使うには `ASHLINE_RENDERER=vulkan`。起動しない場合は環境変数を外すか `ASHLINE_RENDERER=compatibility` でOpenGLに戻せます。セーブの場所や内容はレンダラーに依存しません。
 
+## HDR出力（ネイティブWayland、試験機能）
+
+HDR対応ディスプレイと、HDRを有効にしたWaylandコンポジターがある場合に試せます。X11／XWaylandではHDRを要求せず、SDRで表示します。FSRなしでHDRだけを試すには次のように起動します。
+
+```bash
+ASHLINE_HDR=1 ./ASHLINE/ASHLINE
+```
+
+FSRと併用する場合は `ASHLINE_HDR=1 ASHLINE_FSR2=quality ./ASHLINE/ASHLINE`。画面がHDR出力の余裕を報告した場合だけ、3DシーンをHDR向けのトーンマッピングに切り替えます。余裕を確認できない場合は従来のトーンマッピングで表示します。実機の色や明るさの調整・検証は行っていません。変数を外せば通常のSDR起動に戻ります。
+
 ## 遊び方
 
 ### ゲームパッド
