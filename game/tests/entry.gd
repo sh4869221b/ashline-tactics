@@ -97,7 +97,10 @@ func _button(key):
 func run(controller,args):
 	app = controller
 	if "--verify-preview" in args:
-		_resave_preview()
+		if "--copy-preview" in args:
+			_copy_preview()
+		else:
+			_resave_preview()
 		return
 	renders = "--capture" in args
 	if renders:
@@ -676,6 +679,18 @@ func _survey():
 				await _render_check("19-echo")
 				break
 	_check(inspected.size()==4,"all fleet models in their districts")
+
+func _copy_preview():
+	if not _check(not app.saved.is_empty() and app.prefs.profile == 0, "valid preview in slot 01"):
+		app.exit_game(1)
+		return
+	var before = app.saved.duplicate(true)
+	app.choose("profiles")
+	app.choose("copy_1")
+	_check(app.prefs.profile == 1 and app.saved == before, "copy preview to slot 02")
+	if not failed:
+		print("ASHLINE_PREVIEW_COPY_OK")
+	app.exit_game(1 if failed else 0)
 
 func _resave_preview():
 	if not _check(not app.saved.is_empty() and app.archive.notice == "", "valid preview save"):
