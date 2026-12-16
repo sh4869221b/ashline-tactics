@@ -29,7 +29,14 @@ func disable():
 func current_options(app):
 	if app.ui.drawn_page != app.page or app.ui.drawn_modal != app.modal:
 		return []
-	return app.ui.boxes
+	# Some dialogs draw two controls for the same action (e.g. Close).
+	var options = []
+	var seen = {}
+	for item in app.ui.boxes:
+		if not seen.has(item[0]):
+			options.append(item)
+			seen[item[0]] = true
+	return options
 
 func menu(app):
 	return app.page!="battle" or not app.modal.is_empty() or menu_mode
