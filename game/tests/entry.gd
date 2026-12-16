@@ -136,6 +136,17 @@ func run(controller,args):
 		app._click_cell(target)
 	_check(app.target==target and app.action=="charge","forecast")
 	await _shot("04-breach")
+	if renders:
+		var model = app.battle.s.duplicate(true)
+		var old_focus = app.world.target_focus
+		_press(KEY_F3)
+		_press(KEY_SPACE)
+		_press(KEY_ENTER)
+		_check(not app.ui.visible and model == app.battle.s,"inspection cannot spend actions")
+		await _shot("10-operator")
+		_press(KEY_ESCAPE)
+		_check(app.ui.visible and old_focus == app.world.target_focus and app.target == target,"pending breach survives inspection")
+		await _frame()
 	_press(KEY_ENTER)
 	_check(app.battle.s.cells[target].kind=="rubble","breach resolved")
 	await _shot("05-aftermath")

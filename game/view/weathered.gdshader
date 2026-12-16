@@ -72,19 +72,19 @@ void fragment() {
 	// Encoded finish 0.12 is reserved for coated glass on suit meshes.
 	if(tailored && finish > 0.095 && finish < 0.145) {
 		vec3 sky_ray = normalize(mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL));
-		float horizon = smoothstep(-0.025,0.04,sky_ray.y);
+		float horizon = smoothstep(-0.18,0.08,sky_ray.y);
 		float rim = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.5);
 		float glint = pow(max(0.0,dot(sky_ray,normalize(vec3(-0.38,0.43,0.82)))),90.0);
 		vec3 skylight = mix(vec3(0.38,0.54,0.59),vec3(0.11,0.24,0.34),
 			clamp(sky_ray.y*1.34,0.0,1.0));
-		vec3 quay = vec3(0.045,0.097,0.106)*(0.62+0.53*fine);
+		vec3 quay = vec3(0.12,0.20,0.24)*(0.62+0.53*fine);
 		float gantry = smoothstep(0.53,0.95,cos(sky_ray.x*21.0));
 		float shape = 1.0-0.59*gantry*(1.0-smoothstep(-0.05,0.35,sky_ray.y));
 		vec3 reflected = mix(quay,skylight,horizon)*shape;
 		ALBEDO = base*0.13;
 		METALLIC = 0.84;
 		ROUGHNESS = 0.082;
-		EMISSION = reflected*(0.39+rim*0.36)+vec3(0.86,0.66,0.41)*glint;
+		EMISSION = reflected*(0.56+rim*0.36)+vec3(0.86,0.66,0.41)*glint;
 	}
 	if(finish < 0.07) {
 		ALBEDO = base*0.52;

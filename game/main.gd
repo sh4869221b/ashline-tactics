@@ -37,6 +37,7 @@ var float_pos = -1
 var float_color = Color.WHITE
 var rewards = []
 var dragging = false
+var view_backup = {}
 var prefs = {"volume":0.7,"score":true,"shadows":true,"speed":0}
 var testing = false
 var closing = false
@@ -292,6 +293,8 @@ func choose(key):
 			_select(n,n==active)
 		elif key.begins_with("act_"):
 			_choose_action(key.get_slice("_",1))
+		elif key == "inspect":
+			_toggle_view()
 		elif key == "cut":
 			world.set_cut(not world.cover_cut)
 		elif key == "execute":
@@ -515,11 +518,70 @@ func _process(delta):
 			float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 		if dir.length_squared() > 0.0:
 			world.pan(dir.normalized()*delta*15.5)
-		if target < 0 and (world.focus.distance_to(world.target_focus)>0.02 or absf(world.zoom-world.target_zoom)>0.02 or absf(world.yaw-world.target_yaw)>0.01):
+		if view_backup.is_empty() and target < 0 and (world.focus.distance_to(world.target_focus)>0.02 or absf(world.zoom-world.target_zoom)>0.02 or absf(world.yaw-world.target_yaw)>0.01):
 			_update_hover(ui.mouse)
+
+# Observation mode uses the actual board and rigs. Keep pending commands and
+# every tactical camera setting intact, including the lowered-wall switch.
+func _view_model(id):
+	if id < 0 or id >= 4 or not world.rigs.has(id): return
+	var actor = world.rigs[id]
+	world.target_focus = actor.position+Vector3.UP*(0.77 if actor.at_cover else 0.99)
+	world.target_yaw = actor.facing+PI-0.52
+	world.pitch = deg_to_rad(19)
+	world.target_zoom = 3.05
+	world.snap()
+
+func _toggle_view():
+	dragging = false
+	if view_backup.is_empty():
+		view_backup = {"focus":world.target_focus,"zoom":world.target_zoom,"yaw":world.target_yaw,
+			"pitch":world.pitch,"cut":world.cover_cut}
+		ui.hide()
+		world.set_cut(false)
+		_view_model(active)
+	else:
+		world.target_focus = view_backup.focus
+		world.target_zoom = view_backup.zoom
+		world.target_yaw = view_backup.yaw
+		world.pitch = view_backup.pitch
+		world.set_cut(view_backup.cut)
+		view_backup.clear()
+		world.snap()
+		ui.show()
+
+func _inspect(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		var code = event.keycode
+		match code:
+			KEY_ESCAPE, KEY_F3: _toggle_view()
+			KEY_F11: choose("window")
+			KEY_Q: world.turn(-1)
+			KEY_E: world.turn(1)
+			KEY_X: world.set_cut(not world.cover_cut)
+			KEY_HOME: _view_model(active)
+			KEY_R: world.target_focus.y = minf(6.0,world.target_focus.y+0.25)
+			KEY_F: world.target_focus.y = maxf(0.0,world.target_focus.y-0.25)
+			_:
+				if code >= KEY_1 and code <= KEY_4:
+					_view_model(code-KEY_1)
+	elif event is InputEventMouseMotion and dragging:
+		world.target_yaw -= event.relative.x*0.007
+		world.pitch = clampf(world.pitch+event.relative.y*0.005,0.045,1.5)
+	elif event is InputEventMouseButton:
+		if event.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_LEFT]:
+			dragging = event.pressed
+		elif event.pressed:
+			match event.button_index:
+				MOUSE_BUTTON_RIGHT: _toggle_view()
+				MOUSE_BUTTON_WHEEL_UP: world.target_zoom = maxf(1.15,world.target_zoom*0.85)
+				MOUSE_BUTTON_WHEEL_DOWN: world.target_zoom = minf(46.0,world.target_zoom/0.85)
 
 func _input(event):
 	if closing or not ui or not world:
+		return
+	if not view_backup.is_empty():
+		_inspect(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		_key(event.keycode)
@@ -600,6 +662,7 @@ func _key(code):
 			KEY_O: _choose_action("watch")
 			KEY_V: _choose_action("brace")
 			KEY_C: _choose_action("interact")
+			KEY_F3: _toggle_view()
 			KEY_G: grid = not grid
 			KEY_X: world.set_cut(not world.cover_cut)
 			KEY_L: log_open = not log_open

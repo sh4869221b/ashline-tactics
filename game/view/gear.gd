@@ -109,7 +109,7 @@ static func serial(g,p,size,number,col,rot = Basis.IDENTITY):
 			if not (digits[value] & (1 << j)): continue
 			var xy = [[0,0.5],[-0.30,0.25],[0.30,0.25],[0,0],[-0.30,-0.25],[0.30,-0.25],[0,-0.5]][j]
 			var dims = Vector3(0.56,0.119,0.025) if j in [0,3,6] else Vector3(0.12,0.43,0.025)
-			g.box(p+rot*Vector3(xy[0]*size+offset,xy[1]*size,0),dims*size,col,rot)
+			g.box(p+rot*Vector3(-xy[0]*size-offset,xy[1]*size,0),dims*size,col,rot)
 
 static func harness(g,role,paint,tone,bulk):
 	var shell = G.tone(paint,0.57)
@@ -166,8 +166,8 @@ static func harness(g,role,paint,tone,bulk):
 		g.box(Vector3(-0.076+j*0.012,0.37,-0.224),Vector3(0.005,0.011,0.002),BINDING if j%3 else PALE)
 	# Sealed collar, fine ribbing and a retaining cable over the left shoulder.
 	for j in range(3):
-		var level = 0.538+j*0.017
-		g.lathe(Vector3.ZERO,[[level,0.156,0.144],[level+0.009,0.164,0.152],[level+0.012,0.161,0.15]],COAT,20)
+		var level = 0.535+j*0.018
+		g.lathe(Vector3.ZERO,[[level,0.162,0.147],[level+0.006,0.17,0.153],[level+0.009,0.163,0.149]],COAT,32)
 	g.cable(Vector3(-0.199,0.518,0.108),Vector3(-0.267,0.617,-0.148),Vector3(-0.168,0.469,-0.195),0.012,SEAL,16,8)
 	g.cable(Vector3(-0.168,0.469,-0.195),Vector3(-0.204,0.217,-0.261),Vector3(-0.096,0.253,-0.217),0.009,SEAL,14,7)
 	g.cable(Vector3(-0.174,0.473,-0.191),Vector3(-0.214,0.218,-0.262),Vector3(-0.098,0.239,-0.217),0.004,SIGNAL,14,6)
@@ -197,8 +197,8 @@ static func sleeves(g,side,start,hand,bulk,paint,tone):
 	for j in [0.4,0.55]:
 		var p = start.lerp(hand,j)
 		g.pipe(p,p+(hand-start)*0.06,0.085,0.084,BINDING,12)
-	var pad = start.lerp(hand,0.48)+X*s*0.08
-	g.panel(pad,Vector3(0.18,0.093,0.018),sleeve,0.027,0.004,Basis(Y,-s*1.93)*Basis(Z,s*0.37))
+	var pad = start.lerp(hand,0.48)+X*s*0.072
+	g.panel(pad,Vector3(0.18,0.093,0.039),sleeve,0.027,0.004,Basis(Y,-s*1.93)*Basis(Z,s*0.37))
 	var axis = (hand-start).normalized()
 	g.pipe(hand-axis*0.092,hand-axis*0.071,0.072,0.074,CLOTH,14)
 	g.pipe(hand-axis*0.07,hand-axis*0.055,0.068,0.067,G.tone(EDGE,0.48),14)

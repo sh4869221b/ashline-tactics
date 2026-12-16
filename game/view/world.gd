@@ -260,6 +260,8 @@ func portrait(id = 0):
 	rigs[id].facing = PI-0.23
 	rigs[id].rotation.y = rigs[id].facing
 	rigs[id].at_cover = false
+	rigs[id].on_display = true
+	rigs[id]._animate(0.0)
 	var rim = OmniLight3D.new()
 	rim.position = rigs[id].position+Vector3(1.15,2.32,-1.21)
 	rim.light_color = Color("ffcb91")
@@ -305,7 +307,7 @@ func _update_camera():
 		cam.position = aim + dir*2.52+Y*(0.14+0.045*sin(time*0.35))
 		cam.look_at(aim,Y)
 		env.fog_depth_begin = 3.4
-		env.fog_depth_end = 46.0
+		env.fog_depth_end = 32.0
 		env.fog_depth_curve = 0.95
 	else:
 		var dist = zoom*0.5/tan(deg_to_rad(cam.fov)*0.5)

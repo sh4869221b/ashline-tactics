@@ -408,7 +408,7 @@ func _modal():
 				_para(notes[i][1],xx,yy+39,504,17,SOFT,27)
 			_rect(x+39,y+634,w-78,1,EDGE)
 			_txt("M 移動　 F パルス　 B 破砕球　 R 固有能力　 O 監視　 V 防御　 C 接続・回収　 Space ターン終了",x+40,y+658,18,WHITE,w-80)
-			_txt("G 経路表示　 L 行動記録　 F11 全画面　 Esc 取消・メニュー",x+40,y+694,16,DIM)
+			_txt("F3 観察・解除　 ドラッグ 回転　 R / F 高さ　 G 経路表示　 L 行動記録　 F11 全画面　 Esc 取消",x+40,y+694,16,DIM)
 		"new":
 			_txt("難易度を選択",x+39,y+119,20,MINT)
 			_txt("現在の進行は新規開始で置き換わります。" if not app.saved.is_empty() else "作戦の進行はこの端末に自動保存されます。",x+39,y+158,18,GOLD if not app.saved.is_empty() else SOFT)
@@ -790,6 +790,7 @@ func _hud():
 	_button("pause","Esc",right-74,top+113,74,41)
 	_button("guide","F1",right-156,top+113,71,41)
 	_button("cut","壁  X",right-262,top+113,94,41,app.world.cover_cut)
+	_button("inspect","観察  F3",right-372,top+113,98,41,false,true,"観察モード　ドラッグで回転、ホイールで拡縮。F3 または Esc で戻る。",16)
 	_rect(0,y,screen_w,117,Color("09171ef7"))
 	blockers.append(Rect2(0,y,screen_w,117))
 	_rect(0,y,screen_w,2,EDGE)

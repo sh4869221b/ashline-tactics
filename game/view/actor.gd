@@ -269,6 +269,9 @@ func _animate(dt):
 		torso.rotation = Vector3(-0.071-speed*0.21-0.31*crouch+impact*0.3,
 			step*0.11+sin(clock*0.72)*0.019,impact*0.16+speed*cos(gait)*0.038)
 		helmet.rotation = Vector3(0.084+crouch*0.29+speed*0.12,sin(clock*0.83)*0.087-step*0.045,0)
+		if on_display:
+			helmet.rotation.x -= 0.092+0.058*sin(clock*0.64)
+			helmet.rotation.y += 0.12
 		for l in limbs:
 			var hip = l[0]
 			var knee = l[1]
@@ -298,6 +301,12 @@ func _animate(dt):
 			joint.rotation.x = -step*s*0.56+windup*(0.83 if s>0 else 0.36)+0.062+sin(clock*1.8+s)*0.017
 			joint.rotation.z = s*(0.024+speed*0.11+0.15*crouch)
 			joint.rotation.y = s*(0.165+0.15*crouch+windup*0.23)
+			if on_display:
+				joint.rotation.x = (-0.49 if s>0 else 0.39)+sin(clock*1.72+s)*0.024
+				joint.rotation.y = 0.02 if s>0 else -0.46
+				joint.rotation.z = s*0.056
+			elif speed < 0.01:
+				joint.rotation.x -= (0.18 if s>0 else 0.31)*(1.0-windup)
 	else:
 		torso.position.y = 0.765*bulk+breath-0.035*absf(sin(gait))*motion
 		torso.rotation.x = motion*-0.093+impact*0.27
