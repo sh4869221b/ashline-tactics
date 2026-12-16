@@ -114,6 +114,10 @@ func run(controller,args):
 			Engine.time_scale = 8.0
 		await _campaign()
 		return
+	app.dragging = true
+	app.rotating_suit = true
+	app.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not app.dragging and not app.rotating_suit,"focus loss clears camera and portrait drags")
 	var original_dock = app.world.docks.get_instance_id()
 	await _render_check("01-title")
 	await _button("settings")
