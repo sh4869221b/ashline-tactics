@@ -17,7 +17,7 @@ grep -q ASHLINE_CAPTURE_OK out/capture.log
 if [[ -n "${ASHLINE_EXPECT_DISPLAY:-}" ]]; then
     grep -Fq "ASHLINE_DISPLAY $ASHLINE_EXPECT_DISPLAY " out/capture.log
 fi
-if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|SHADER ERROR):' out/capture.log; then
+if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|SHADER ERROR|Leaked instance):' out/capture.log; then
     exit 1
 fi
 ls -l out/screens/*.png

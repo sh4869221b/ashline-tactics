@@ -37,6 +37,8 @@ var margin_y = 0.0
 var tooltip = ""
 var ticker = 0.0
 var card_rects = {}
+var drawn_page = ""
+var drawn_modal = ""
 
 func install(controller):
 	app = controller
@@ -52,6 +54,8 @@ func _process(dt):
 func _draw():
 	if not app or not app.world:
 		return
+	drawn_page = app.page
+	drawn_modal = app.modal
 	boxes.clear()
 	blockers.clear()
 	card_rects.clear()
@@ -392,8 +396,8 @@ func _modal():
 			var notes = [
 				["01     /     自軍フェーズ","隊員には毎ターン 2 AP。移動してからパルスを使う、移動を 2 回使うなど、行動の組合せは自由。1 ～ 4 または Tab で隊員を切り替え。"],
 				["02     /     指示の出し方","左クリックで移動先や対象を選び、同じ場所をもう一度クリックするか Enter で実行。右クリックで取消。敵を直接選ぶとパルスに切り替わる。"],
-				["03     /     遮蔽と射線","敵の側に隣接する障害物で防御。半遮蔽は命中 −22、全遮蔽は −40。連続した壁は射線を遮る。側面に回り込むと防御を崩せる。高所からは命中 ＋10。"],
-				["04     /     装備と反応","破砕球は 3 × 3 マスの壁や資材を崩し、道と射線を開く。味方にも当たる。監視は敵の移動に反応し、防御は被命中率を下げる。どちらも残り AP を消費。"],
+				["03     /     遮蔽と射線","敵の方向に障害物が隣接すると防御。半遮蔽は命中 −22、全遮蔽は −40。連続した壁は射線を遮る。側面に回り込むと防御を崩せる。高所からは命中 ＋10。"],
+				["04     /     装備と反応","破砕球で 3 × 3 マスの遮蔽を破壊。× 印が崩れ、味方にも当たる。移動先の赤い点は露出、盾は遮蔽、経路の ! は監視に反応される場所。先導士のスリップで監視を避けられる。"],
 				["05     /     作戦卓と昇進","出撃枠を選び、控えの隊員を選んで交代。成功時に全員が経験を得る。昇進ごとに 2 つの能力から 1 つを選択。倒れた隊員は次の 1 任務だけ耐久が下がる。"],
 				["06     /     カメラと保存","WASD または中ドラッグで移動、Q / E で回転、ホイールで拡縮。X で壁を低く表示。Home で全景。行動後は自動保存。Esc で中断、F1 でこの画面。"]
 			]
@@ -467,6 +471,133 @@ func _ring(k,radius,col,width):
 		pts.append(app.world.cam.unproject_position(p+d))
 	draw_polyline(pts,col,width,true)
 
+# The panel describes the current board. Machines may reposition next turn.
+# Anchored on the margin, away from the movement and confirmation controls.
+func _intel(position, p):
+	if p.is_empty() or position < 0 or app.busy or app.modal:
+		return
+	var b = app.battle
+	var s = b.s
+	var x = screen_w-258
+	var y = 203
+	var w = 232
+	var focus = app.world.screen(position)
+	if focus.x >= x-40 and focus.y >= y-40 and focus.y <= y+395:
+		x = 203
+		if app.log_open: y = 366
+	if Rect2(x-6,y-6,w+12,365).has_point(mouse) and app.target < 0:
+		return
+	var color = MINT
+	var heading = ""
+	var caption = ""
+	var rows = []
+	if p.has("exposure"):
+		var f = p.exposure
+		var risk = f.reactions.size()
+		var uncovered = f.cover[0]
+		color = RED if risk else (GOLD if uncovered else MINT)
+		heading = "移動先の遮蔽"
+		caption = "敵が今の位置にいる場合"
+		rows.append(["こちらから狙える敵","%d 機" % f.targets.size(),WHITE])
+		rows.append(["こちらを狙える敵","%d 機" % f.threats.size(),WHITE])
+		rows.append(["全遮蔽","%d 機" % f.cover[2],MINT])
+		rows.append(["半遮蔽","%d 機" % f.cover[1],MINT])
+		rows.append(["遮蔽なし","%d 機" % uncovered,RED if uncovered else DIM])
+		rows.append(["経路上の監視","%d 回" % risk,RED if risk else MINT])
+	elif p.has("chance"):
+		var foe = s.units[p.target]
+		var actor = s.units[app.active]
+		heading = foe.name
+		caption = "耐久  %d / %d　　射程  %d" % [foe.hp,foe.max_hp,foe.range]
+		color = GOLD if p.legal else RED
+		rows.append(["基礎命中","%d%%" % actor.aim,WHITE])
+		rows.append(["地形の高低差","%+d" % (10 * signi(p.high)),MINT if p.high > 0 else DIM])
+		rows.append([["遮蔽なし","半遮蔽","全遮蔽"][p.cover],str(-[0,22,40][p.cover]),RED if p.cover else DIM])
+		rows.append(["距離補正","−%d" % int(maxf(0.0,p.gap-4.0)*2.0),DIM])
+		if foe.mark: rows.append(["共鳴","＋20",MINT])
+		if foe.evade or foe.brace: rows.append(["回避","−%d" % (foe.evade+23*int(foe.brace)),RED])
+		if p.legal:
+			rows.append(["命中率","%d%%" % p.chance,GOLD])
+			rows.append(["命中時の耐久","%d → %d" % [foe.hp,foe.hp-p.harm],RED])
+		else:
+			rows.append(["射線" if p.blocker >= 0 else "パルス","遮断" if p.blocker >= 0 else "不可",RED])
+	elif p.has("broken") and p.legal:
+		heading = "破砕後の予測"
+		color = RED if p.friendly else GOLD
+		caption = "範囲内の壁と資材が瓦礫に"
+		rows.append(["崩壊する遮蔽","%d 箇所" % p.breaks,GOLD])
+		rows.append(["新しい味方の射線","%d 本" % p.opened,MINT])
+		rows.append(["敵の射線増加・改善","%d 本" % p.exposed,RED if p.exposed else DIM])
+		for impact in p.casualties.slice(0,5):
+			var unit = s.units[impact.id]
+			rows.append([unit.name,"%d → %d" % [unit.hp,unit.hp-impact.hp],RED if unit.team==0 else WHITE])
+	else:
+		return
+	var h = 94+rows.size()*29
+	_rect(x,y,w,h,FADE)
+	_rect(x,y,w,3,color)
+	_txt(heading,x+15,y+13,20,color,w-30)
+	_txt(caption,x+15,y+46,14,SOFT,w-30)
+	_rect(x+15,y+74,w-30,1,EDGE)
+	for i in rows.size():
+		var line = rows[i]
+		_txt(line[0],x+15,y+82+i*29,15,SOFT,133)
+		_txt(line[1],x+144,y+82+i*29,16,line[2],w-158,2)
+	if app.target >= 0:
+		blockers.append(Rect2(x,y,w,h))
+
+func _danger_lines(k, exposure):
+	var world = app.world
+	for threat in exposure.threats:
+		var start = world.screen(app.battle.s.units[threat.source].pos,1.04)
+		var finish = world.screen(k,0.55)
+		var tint = [RED,GOLD,MINT][threat.cover]
+		if app.target >= 0:
+			draw_dashed_line(start,finish,Color(BLACK,0.76),3.5,7.0)
+			draw_dashed_line(start,finish,Color(tint,0.83),1.7,7.0)
+		var dot = start.lerp(finish,0.19)
+		draw_circle(dot,10,INK)
+		if threat.cover:
+			_shield(dot,6.6,tint,threat.cover==2)
+		else:
+			draw_circle(dot,4.7,tint)
+	for hit in exposure.reactions:
+		var point = world.screen(hit.pos,0.24)
+		draw_circle(point,12,BLACK)
+		draw_circle(point,9,RED)
+		_en("!",point.x-6,point.y-10,17,BLACK,12,1)
+
+func _breakable(k):
+	var cell = app.battle.s.cells[k]
+	var height = Board.height_of(cell)
+	if app.world.cover_cut and Board.strength(cell)==2:
+		height *= 0.27
+	var pos = app.world.screen(k,height+0.17)
+	draw_circle(pos,11,BLACK)
+	for side in [-1,1]:
+		_line(pos+Vector2(-5,5*side),pos+Vector2(5,-5*side),GOLD,2.5)
+
+# Lift overlapping indicators in stable unit order. Leaders connect displaced
+# bars to the right model, and the hit test uses their adjusted rectangles.
+func _badge(pt, bar_w, extra, occupied):
+	var box = Rect2(pt.x-bar_w*0.5-3,pt.y-14-extra,bar_w+6,19+extra)
+	var offset = 0.0
+	for i in 8:
+		var candidate = box
+		candidate.position.y -= offset
+		var next_offset = offset
+		for other in occupied:
+			if other.grow(2.0).intersects(candidate):
+				next_offset = maxf(next_offset,box.end.y-other.position.y+4.0)
+		if next_offset == offset: break
+		offset = next_offset
+	box.position.y -= offset
+	occupied.append(box)
+	if offset > 0.0:
+		_line(Vector2(pt.x,box.end.y),pt+Vector2(0,7),Color(BLACK,0.85),2.8)
+		_line(Vector2(pt.x,box.end.y),pt+Vector2(0,7),Color(SOFT,0.82),1.1)
+	return box
+
 func _board():
 	var b = app.battle
 	var s = b.s
@@ -509,6 +640,8 @@ func _board():
 			if app.action == "charge":
 				for k in value.get("cells",[]):
 					_cell(k,Color(RED,0.82),0.28,1.8)
+				for k in value.get("broken",[]):
+					_breakable(k)
 			elif app.action == "skill" and active.role != 0 and value.legal:
 				for k in value.cells:
 					_cell(k,Color(MINT,0.63),0.16,1.3)
@@ -521,6 +654,7 @@ func _board():
 					draw_polyline(trail,GOLD,2.8,true)
 					for vertex in trail:
 						draw_circle(vertex,3.3,GOLD)
+				_danger_lines(cell,value.exposure)
 				_cover_edges(cell)
 			if value.has("chance") and value.get("target",-1) >= 0:
 				var start = world.screen(active.pos,1.23)
@@ -539,6 +673,7 @@ func _board():
 				var at = world.screen(cell,Board.height_of(s.cells[cell])+0.25)
 				draw_circle(at,18,INK)
 				_shield(at,11,MINT,grade==2)
+	var occupied = []
 	for unit in s.units:
 		# A newly announced reinforcement has no rig until its arrival event.
 		if unit.hp <= 0 or not world.rigs.has(unit.id):
@@ -551,9 +686,15 @@ func _board():
 		var highlight = cell == unit.pos and ready
 		var color = (GOLD if selected else MINT) if mine else RED
 		var bar_w = 60.0 if not selected else 68.0
-		var xx = pt.x-bar_w*0.5
-		var yy = pt.y-14
-		var rect = Rect2(xx-3,yy,bar_w+6,19)
+		var status = ""
+		if unit.watch: status = "監視"
+		if unit.brace: status = "防御"
+		if unit.mark: status = "共鳴"
+		if s.carrier == unit.id: status = "記録筒"
+		if b.protected_core(unit): status = "保護膜"
+		var rect = _badge(pt,bar_w,23.0 if status else 0.0,occupied)
+		var xx = rect.position.x+3
+		var yy = rect.end.y-19
 		card_rects[unit.id] = rect
 		_rect(xx-3,yy,bar_w+6,19,Color("061119eb"))
 		if selected or highlight:
@@ -570,12 +711,6 @@ func _board():
 			_rect(xx,yy+12,bar_w*0.24,3,color)
 		if unit.shield > 0:
 			_rect(xx+28,yy+12,bar_w*0.25,3,Color("83caff"))
-		var status = ""
-		if unit.watch: status = "監視"
-		if unit.brace: status = "防御"
-		if unit.mark: status = "共鳴"
-		if s.carrier == unit.id: status = "記録筒"
-		if b.protected_core(unit): status = "保護膜"
 		if status:
 			_rect(xx-2,yy-23,bar_w+4,22,INK)
 			_txt(status,xx,yy-22,13,GOLD,bar_w,1)
@@ -593,7 +728,7 @@ func _cover_edges(k):
 		var next = Board.at(q.x,q.y)
 		if next < 0:
 			continue
-		var strength = Board.strength(c[next])
+		var strength = Board.edge_grade(c,k,next)
 		if strength > 0:
 			var p = app.world.location(k)+Vector3(n.x,0,n.y)*0.85+Vector3.UP*0.41
 			var pt = app.world.cam.unproject_position(p)
@@ -684,6 +819,8 @@ func _hud():
 		_en(cost,xx+63,y+25,17,GOLD if enabled else DIM,88,2)
 		_txt(b.action_name(u,action),xx+14,y+50,21,col,139)
 	if not app.busy:
+		var pos = app.target if app.target >= 0 else app.hovered
+		_intel(pos,app.prediction)
 		_forecast(y)
 	elif app.busy and s.phase == 1:
 		_rect(screen_w*0.5-130,28,260,50,FADE)
@@ -711,14 +848,18 @@ func _forecast(y):
 			text = p.reason
 			col = RED
 		elif p.has("path"):
-			text = "移動力 %d　  高低 %d　　%d AP" % [p.effort,b.s.cells[k].level,p.cost]
-			var threats = 0
-			var safe = 0
-			for enemy in b.living(1):
-				if Board.distance(k,enemy.pos) <= enemy.range and Board.trace(b.s.cells,k,enemy.pos) < 0:
-					threats += 1
-					safe += int(Board.cover(b.s.cells,k,enemy.pos)>0)
-			text += "　　敵射程 %d 機  ／  遮蔽有効 %d 機" % [threats,safe]
+			var risk = p.exposure
+			var raised = b.s.cells[k].level-b.s.cells[u.pos].level
+			text = "移動力 %d　 高低差 %+d　 %d AP" % [p.effort,raised,p.cost]
+			if not risk.reactions.is_empty():
+				text += "　　経路上で監視に %d 回反応" % risk.reactions.size()
+				col = RED
+			elif risk.threats.is_empty():
+				text += "　　現在の敵射線なし"
+				col = MINT
+			else:
+				text += "　　射程内 %d 機　 遮蔽有効 %d 機" % [risk.threats.size(),risk.cover[1]+risk.cover[2]]
+				col = GOLD if risk.cover[0] else MINT
 		elif action == "pulse" or p.has("chance"):
 			var foe = b.s.units[p.target]
 			text = "%s  耐久 %d　／　%s　／　命中 %d%%　　威力 %d" % [foe.name,foe.hp,["露出","半遮蔽","全遮蔽"][p.cover],p.chance,p.damage]
@@ -728,6 +869,13 @@ func _forecast(y):
 			if p.friendly:
 				text += "　　味方を巻き込みます"
 				col = RED
+		elif p.has("restored"):
+			text = "%s　耐久 ＋%d" % [b.s.units[p.target].name,p.restored]
+			col = MINT
+		elif p.has("shield"):
+			var count = b.living(0).filter(func(ally): return ally.pos in p.cells).size()
+			text = "防護ドーム　　範囲内の味方 %d 人　　障壁 %d" % [count,p.shield]
+			col = MINT
 		elif action == "skill":
 			text = Data.ROLES[u.role].detail
 		else:

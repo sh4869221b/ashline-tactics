@@ -98,6 +98,26 @@ func run(controller,args):
 		_finish()
 		return
 	await _shot("03-district")
+	if renders:
+		for first in app.ui.card_rects:
+			for second in app.ui.card_rects:
+				if first < second:
+					_check(not app.ui.card_rects[first].intersects(app.ui.card_rects[second]),"separate field labels")
+		var high_wall = Board.at(6,8)
+		_check(app.world.pick(app.world.screen(high_wall,2.77),false) == high_wall,"pick a high wall")
+		_press(KEY_X)
+		_check(app.world.pick(app.world.screen(high_wall,0.56),false) == high_wall,"pick a lowered wall")
+		_press(KEY_X)
+		_click(app.world.screen(Board.at(5,11)))
+		_check(app.target == Board.at(5,11) and app.prediction.has("exposure"),"route exposure panel")
+		await _shot("08-route")
+		_press(KEY_ESCAPE)
+		_press(KEY_3)
+		_press(KEY_F)
+		_click(app.world.screen(app.battle.s.units[4].pos,0.7))
+		_check(app.prediction.has("chance"),"attack forecast")
+		await _shot("09-pulse")
+		_press(KEY_ESCAPE)
 	_press(KEY_4)
 	_press(KEY_B)
 	var target = Board.at(7,8)
@@ -124,6 +144,7 @@ func run(controller,args):
 	_press(KEY_1)
 	var tile = Board.at(5,11)
 	if renders:
+		await _frame()
 		_click(app.world.screen(tile))
 	else:
 		app._click_cell(tile)

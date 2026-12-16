@@ -22,6 +22,7 @@ var cam
 var env
 var sun
 var fixtures = {}
+var hit_boxes = {}
 var rigs = {}
 var prototypes = {}
 var markers = []
@@ -223,9 +224,12 @@ func sync():
 	_apply_cut()
 
 func _apply_cut():
+	hit_boxes.clear()
 	for k in fixtures:
 		var cell = battle.s.cells[k]
 		fixtures[k].scale.y = 0.27 if cover_cut and Board.strength(cell) == 2 else 1.0
+		if Board.strength(cell) > 0:
+			hit_boxes[k] = fixtures[k].transform * fixtures[k].get_aabb()
 
 func set_cut(on):
 	cover_cut = on
@@ -303,12 +307,12 @@ func _update_camera():
 func screen(k,h = 0.0):
 	return cam.unproject_position(location(k)+Y*h)
 
-func pick(mouse,prefer_units = true):
+func pick(mouse,prefer_units = true,include_down = false):
 	var closest = -1
 	var distance = INF
 	if prefer_units:
 		for u in battle.s.units:
-			if u.hp <= 0:
+			if u.hp <= 0 and not (include_down and u.team == 0):
 				continue
 			var feet = screen(u.pos)
 			var head = screen(u.pos,1.71)
@@ -321,6 +325,16 @@ func pick(mouse,prefer_units = true):
 			return closest
 	var origin = cam.project_ray_origin(mouse)
 	var direction = cam.project_ray_normal(mouse)
+	# The top of a wall projects over a different ground tile. Pick its
+	# current 3D bounds first, including the lowered cutaway state.
+	var nearest = INF
+	for key in hit_boxes:
+		var hit = hit_boxes[key].intersects_ray(origin,direction)
+		if hit == null: continue
+		var depth = origin.distance_squared_to(hit)
+		if depth < nearest:
+			nearest = depth
+			closest = key
 	for level in [2,1,0]:
 		var t = (level*Board.STEP-origin.y)/direction.y
 		var p = origin + t*direction
@@ -328,8 +342,8 @@ func pick(mouse,prefer_units = true):
 		var z = floori(p.z/Board.TILE + Board.D*0.5)
 		var k = Board.at(x,z)
 		if k >= 0 and battle.s.cells[k].level == level:
-			return k
-	return -1
+			return closest if nearest < t*t else k
+	return closest
 
 func _process(delta):
 	time += delta

@@ -85,55 +85,79 @@ static func cover(c, defender, source):
 			continue
 		if Vector2(delta).normalized().dot(Vector2(n)) < 0.51:
 			continue
-		var height = height_of(c[k]) + (c[k].level - c[defender].level)*STEP
-		if c[source].level > c[defender].level:
-			height -= 0.65
-		best = maxi(best,2 if height > 1.56 else (1 if height > 0.55 else 0))
+		best = maxi(best, edge_grade(c,defender,k,source))
 	return best
 
-# Visit crossed cells in a deterministic order. A side peek is allowed only
-# around a freestanding end of high cover, never through a continuous wall.
+static func edge_grade(c, defender, k, source = -1):
+	if k < 0 or strength(c[k]) == 0:
+		return 0
+	var height = height_of(c[k]) + (c[k].level - c[defender].level)*STEP
+	if source >= 0 and c[source].level > c[defender].level:
+		height -= 0.65
+	return 2 if height > 1.56 else (1 if height > 0.55 else 0)
+
+# Follow the segment between cell centers, crossing every edge exactly.
+# A shared denominator (twice the product of the spans) keeps all crossing
+# times integral, including simultaneous X and Z crossings at grid corners.
+const EYE = 1.55
+const TOLERANCE = 0.01
+
+static func _top(c, k):
+	return c[k].level * STEP + height_of(c[k])
+
 static func trace(c, origin, target):
 	if origin == target:
 		return -1
-	var a = Vector2(point(origin))
-	var b = Vector2(point(target))
-	var delta = b-a
-	var count = ceili(maxf(absf(delta.x),absf(delta.y))*12)
-	var last = origin
-	var y0 = c[origin].level*STEP + 1.55
-	var y1 = c[target].level*STEP + 1.55
-	for i in range(1,count):
-		var t = float(i)/count
-		var v = a + t*delta
-		var k = at(roundi(v.x),roundi(v.y))
-		if k == last or k == target:
-			continue
-		last = k
-		var cell = c[k]
-		var top = cell.level*STEP + height_of(cell)
-		if top <= lerpf(y0,y1,t) + 0.01:
-			continue
-		if strength(cell) == 2:
-			var near = -1
-			if steps(k,origin) == 1:
-				near = origin
-			elif steps(k,target) == 1:
-				near = target
-			if near != -1 and _can_peek(c, near, k):
-				continue
-		return k
+	var d = point(target) - point(origin)
+	var dx = maxi(1, absi(d.x))
+	var dz = maxi(1, absi(d.y))
+	var scale = 2 * dx * dz
+	var sx = signi(d.x)
+	var sz = signi(d.y) * W
+	var edge_x = dz if sx else scale + 1
+	var edge_z = dx if sz else scale + 1
+	var start_y = c[origin].level * STEP + EYE
+	var slope = (c[target].level - c[origin].level) * STEP / float(scale)
+	var current = origin
+	var entry = 0
+	while current != target:
+		var edge = mini(edge_x, edge_z)
+		if current != origin:
+			# Test the lowest point of the ray in this cell, in both directions.
+			var low = start_y + (entry if slope >= 0 else edge) * slope
+			if _top(c, current) > low + TOLERANCE:
+				if strength(c[current]) != 2:
+					return current
+				var first = steps(current, origin) == 1 and _can_peek(c, origin, current)
+				var last = steps(current, target) == 1 and _can_peek(c, target, current)
+				if not first and not last:
+					return current
+		if edge_x == edge_z:
+			# Grazing one exposed corner is legal. Two solid corners touching
+			# at the same point must not form a gap through a sealed building.
+			var height = start_y + edge * slope + TOLERANCE
+			if _top(c, current + sx) > height and _top(c, current + sz) > height:
+				return current + sx
+		if edge_x == edge:
+			current += sx
+			edge_x += 2 * dz
+		if edge_z == edge:
+			current += sz
+			edge_z += 2 * dx
+		entry = edge
 	return -1
 
 static func _can_peek(c, near, block):
-	var d = point(block)-point(near)
+	var d = point(block) - point(near)
 	var side = Vector2i(d.y,-d.x)
 	for sign_dir in [-1,1]:
 		var p = point(near) + side * sign_dir
 		var neighbor = at(p.x,p.y)
 		var q = p + d
 		var corner = at(q.x,q.y)
-		if neighbor >= 0 and corner >= 0 and walkable(c[neighbor]) and strength(c[corner]) < 2 and c[neighbor].level == c[near].level:
+		if neighbor < 0 or corner < 0 or not walkable(c[neighbor]):
+			continue
+		if c[neighbor].level == c[near].level and strength(c[corner]) < 2 and _top(c,corner) <= c[near].level * STEP + EYE:
 			return true
 	return false
 

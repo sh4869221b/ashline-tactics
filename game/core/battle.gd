@@ -257,6 +257,86 @@ func preview(id, action, pos):
 		p.cells = Board.circle(pos,2)
 	return p
 
+# Read-only UI forecasts. Use exactly the action preview, line and reaction
+# rules that will be evaluated when the user confirms. No dice are consumed.
+func forecast(id, action, pos):
+	var p = preview(id, action, pos)
+	if p.has("path"):
+		p.exposure = exposure(id, pos, p.path, action == "skill")
+	elif action == "charge" and p.has("breaks"):
+		_breach_preview(p)
+	elif p.has("chance"):
+		var victim = s.units[p.target]
+		p.harm = mini(victim.hp, maxi(0, p.damage-victim.shield))
+		p.absorbed = mini(p.damage, victim.shield)
+	elif p.has("heal"):
+		var patient = s.units[p.target]
+		p.restored = mini(p.heal, patient.max_hp-patient.hp)
+	return p
+
+func exposure(id, pos, path = [], silent = false):
+	var u = s.units[id].duplicate()
+	var threats = []
+	var reactions = []
+	var available_targets = []
+	var grazes = [0,0,0]
+	if not path.is_empty() and u.role == 0 and Data.perk(u,1,1):
+		u.evade = 15
+	for guard in living(FOE):
+		var left = guard.watch
+		if left and not silent:
+			for cell in path:
+				u.pos = cell
+				var hit = pulse_stats(guard,u,-1,true)
+				if hit.legal:
+					reactions.append({"source":guard.id,"pos":cell,"chance":hit.chance,"damage":hit.damage})
+					left -= 1
+					if left <= 0:
+						break
+		u.pos = pos
+		var incoming = pulse_stats(guard,u)
+		if incoming.legal:
+			grazes[incoming.cover] += 1
+			threats.append({"source":guard.id,"chance":incoming.chance,"cover":incoming.cover,"damage":incoming.damage})
+		var outgoing = pulse_stats(u,guard)
+		if outgoing.legal:
+			available_targets.append({"id":guard.id,"chance":outgoing.chance})
+	return {"threats":threats,"reactions":reactions,"targets":available_targets,"cover":grazes}
+
+func _breach_preview(p):
+	p.broken = []
+	p.casualties = []
+	p.opened = 0
+	p.exposed = 0
+	var after = s.cells.duplicate()
+	var disabled = []
+	for k in p.cells:
+		if Board.strength(s.cells[k]) > 0:
+			p.broken.append(k)
+			after[k] = after[k].duplicate()
+			after[k].kind = "rubble"
+		var id = occupant(k)
+		if id < 0: continue
+		var victim = s.units[id]
+		if protected_core(victim) or (p.safe and victim.team == FRIEND): continue
+		var harm = mini(victim.hp,maxi(0,p.damage-victim.shield))
+		p.casualties.append({"id":id,"hp":harm,"shield":mini(victim.shield,p.damage)})
+		if harm == victim.hp:
+			disabled.append(id)
+	if p.broken.is_empty(): return
+	for ally in living(FRIEND):
+		if ally.id in disabled: continue
+		for foe in living(FOE):
+			if foe.id in disabled: continue
+			var gap = Board.distance(ally.pos,foe.pos)
+			if gap > maxf(ally.range,foe.range): continue
+			if Board.trace(after,ally.pos,foe.pos) >= 0: continue
+			var opened = Board.trace(s.cells,ally.pos,foe.pos) >= 0
+			if opened and gap <= ally.range and not protected_core(foe):
+				p.opened += 1
+			if gap <= foe.range and (opened or Board.cover(after,ally.pos,foe.pos) < Board.cover(s.cells,ally.pos,foe.pos)):
+				p.exposed += 1
+
 func act(id,action,pos):
 	events = []
 	var p = preview(id,action,pos)

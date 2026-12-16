@@ -311,7 +311,7 @@ func _choose_action(next):
 	action = next
 	var unit = battle.s.units[active]
 	if action in ["brace","watch","interact"] or (action == "skill" and unit.role == 1):
-		prediction = battle.preview(active,action,unit.pos)
+		prediction = battle.forecast(active,action,unit.pos)
 		target = prediction.pos
 	else:
 		_update_hover(ui.mouse)
@@ -320,20 +320,23 @@ func _find_cell(pos):
 	for id in ui.card_rects:
 		if ui.card_rects[id].has_point(pos):
 			return battle.s.units[id].pos
-	return world.pick(pos,action != "charge")
+	return world.pick(pos,action != "charge",action == "skill" and battle.s.units[active].role == 2)
 
 func _update_hover(pos):
 	if page != "battle" or busy or modal or target >= 0:
 		return
-	hovered = -1 if ui.blocked(pos) else _find_cell(pos)
+	var current = -1 if ui.blocked(pos) else _find_cell(pos)
+	if hovered == current and not prediction.is_empty():
+		return
+	hovered = current
 	if hovered < 0:
 		prediction = {}
 		return
 	var id = battle.occupant(hovered)
 	if id >= 4 and action == "move":
-		prediction = battle.preview(active,"pulse",hovered)
+		prediction = battle.forecast(active,"pulse",hovered)
 	else:
-		prediction = battle.preview(active,action,hovered)
+		prediction = battle.forecast(active,action,hovered)
 
 func _click_cell(k):
 	if k < 0 or busy or modal or page != "battle":
@@ -351,7 +354,7 @@ func _click_cell(k):
 		return
 	if id >= 4 and action=="move":
 		action = "pulse"
-	var p = battle.preview(active,action,k)
+	var p = battle.forecast(active,action,k)
 	prediction = p
 	hovered = k
 	target = k if p.legal else -1
@@ -526,6 +529,8 @@ func _input(event):
 				_clear()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if ui.drawn_page != page or ui.drawn_modal != modal:
+				return # The preceding input already changed screens this frame.
 			var key = ui.key_at(event.position)
 			if key:
 				if not busy:
