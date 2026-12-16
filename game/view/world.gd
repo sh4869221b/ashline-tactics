@@ -27,6 +27,7 @@ var rigs = {}
 var assets = {}
 var prototypes = {}
 var docks
+var atmosphere
 var layout_key = PackedInt32Array()
 var markers = []
 var actor_mat
@@ -89,6 +90,10 @@ func setup(model,library = {},previous = null):
 		docks.name = "Quayside"
 		add_child(docks)
 		Layout.new().create(docks,battle.s,road_mat,metal,water)
+	var climate = Data.OPS[stage].weather
+	atmosphere = preload("res://view/weather.gd").new()
+	add_child(atmosphere)
+	atmosphere.build(battle.s,climate,assets,Color(STYLE[climate][0]))
 	for k in Board.SIZE:
 		_fixture(k)
 	for u in battle.s.units:
@@ -159,6 +164,7 @@ func _environment(weather):
 	metal.shader = SURFACE
 	metal.set_shader_parameter("grit",grain)
 	metal.set_shader_parameter("rain",style[6])
+	metal.set_shader_parameter("sky_color",Color(style[0]))
 	road_mat = metal.duplicate()
 	road_mat.set_shader_parameter("paving",true)
 	actor_mat = metal.duplicate()
@@ -229,6 +235,7 @@ func _objectives():
 
 func sync():
 	var s = battle.s
+	atmosphere.sync(s)
 	for k in fixtures:
 		if s.cells[k].kind == "rubble" and not fixtures[k].name.begins_with("rubble"):
 			_fixture(k)

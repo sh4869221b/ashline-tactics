@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D grit : repeat_enable, filter_linear_mipmap;
 uniform float rain : hint_range(0.0,1.0) = 0.45;
+uniform vec3 sky_color : source_color = vec3(0.52,0.64,0.73);
 uniform bool paving = false;
 uniform bool tailored = false;
 varying vec3 wp;
@@ -28,7 +29,7 @@ void fragment() {
 	}
 	float fine = texture(grit,st*1.98).r;
 	float grain = texture(grit,st*0.43).r;
-	float patch = texture(grit,st*0.079).r;
+	float patch = texture(grit,st*0.079 + vec2(0.041*grain,0.028*grain)).r;
 	float stain = texture(grit,st*vec2(0.51,0.048)).r;
 	float finish = COLOR.a;
 	vec3 base = COLOR.rgb;
@@ -47,8 +48,12 @@ void fragment() {
 		float edge = max(seam.x,seam.y);
 		dust -= smoothstep(0.479,0.5,edge)*0.19;
 		dust += (fine-0.5)*0.24+(patch-0.5)*0.26;
-		wet = smoothstep(0.44,0.56,0.78*patch+0.22*grain)*rain;
-		base = mix(base,base*vec3(0.6,0.73,0.85),wet)*0.82;
+		float low = 0.71*patch+0.19*grain+0.10*stain;
+		wet = smoothstep(0.45,0.61,low)*rain;
+		dust *= 0.88;
+		float chip = smoothstep(0.67,0.84,fine+0.061*grain);
+		dust -= chip*0.24;
+		base = mix(base,base*vec3(0.59,0.662,0.71),wet)*0.82;
 		rough = mix(0.86,0.15,wet);
 	} else {
 		rough = mix(rough,rough*0.48,wet);
@@ -64,10 +69,48 @@ void fragment() {
 		base *= 0.94+0.058*cloth;
 		rough = mix(rough,0.91,cloth*0.82);
 	}
+	// Paint wear and grit have small physical depth, distinct from wet
+	// surfaces. Screen derivatives include both the tile and its perspective.
+	vec3 dx = dFdx(wp);
+	vec3 dy = dFdy(wp);
+	vec3 bx = cross(dy,n);
+	vec3 by = cross(n,dx);
+	float det = dot(dx,bx);
+	float bump = fine*0.0018+grain*0.007+patch*0.008;
+	float relief = (paving ? 2.2 : 0.72)*(1.0-0.87*wet);
+	if(tailored) {
+		relief = 0.064;
+	}
+	vec3 gradient = sign(det)*(dFdx(bump)*bx+dFdy(bump)*by);
+	vec3 grain_normal = normalize(n*max(abs(det),0.00000002)-gradient*relief);
+	NORMAL = normalize(mat3(VIEW_MATRIX)*grain_normal);
 	ALBEDO = base * max(0.44,1.0+dust);
 	METALLIC = finish < 0.45 ? 0.38 : 0.035;
 	ROUGHNESS = clamp(rough+(grain-0.5)*0.12,0.07,1.0);
 	SPECULAR = 0.43;
+	if (!tailored) {
+		vec3 eye_ray = normalize(mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL));
+		float rim = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.0);
+		// Broken reflections of the overhead sky and far industrial skyline.
+		// No second scene render, so the same surfaces work on OpenGL.
+		float height = smoothstep(0.053,0.49,eye_ray.y);
+		float haze = texture(grit,eye_ray.xz*1.38).r;
+		float slope_noise = texture(grit,eye_ray.xz*3.3).r;
+		vec3 sky = sky_color*(0.77+0.28*haze);
+		float edge = smoothstep(0.14+0.27*slope_noise,0.21+0.27*slope_noise,eye_ray.y);
+		vec3 reflection = sky*mix(0.18,0.9,edge)*mix(1.0,0.72,height);
+		if (paving) {
+			EMISSION = reflection*(0.051+rim*0.37)*wet;
+			SPECULAR = mix(0.35,0.71,wet);
+		} else if (finish>0.16 && finish<0.29) {
+			float run = texture(grit,st*vec2(2.6,0.068)).r;
+			float dirt = smoothstep(0.22,0.81,run)*rain;
+			ALBEDO = base*(0.39+0.18*dirt);
+			METALLIC = 0.59;
+			ROUGHNESS = 0.114+0.18*dirt;
+			EMISSION = reflection*(0.22+0.39*rim);
+		}
+	}
 	// Reflection from the sky, quay and panes of a curved face seal.
 	// Encoded finish 0.12 is reserved for coated glass on suit meshes.
 	if(tailored && finish > 0.095 && finish < 0.145) {

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Board = preload("res://core/board.gd")
+const Berth = preload("res://view/berth.gd")
 const G = preload("res://view/geometry.gd")
 const X = Vector3.RIGHT
 const Y = Vector3.UP
@@ -69,19 +70,28 @@ func create(parent,state,road,mat,water):
 			else:
 				details.box(Vector3(0,-0.055,0.006),Vector3(2.044,0.114,0.11),WORN)
 				if cell.level - state.cells[j].level == 1:
+					# A solid flight, flush with the lower slab. Thin nosings catch
+					# the light, lateral stringers follow the same rise and run.
+					var rise = Board.STEP/6.0
 					for i in 5:
-						details.box(Vector3(0,-0.12-i*0.225,0.062+i*0.11),Vector3(1.02,0.117,0.135),STEEL)
-						details.box(Vector3(0,-0.055-i*0.225,0.065+i*0.11),Vector3(1.025,0.028,0.124),CONCRETE)
+						var h = Board.STEP - rise*(i+1)
+						var tread = Vector3(0,-Board.STEP+h*0.5,0.067+i*0.134)
+						details.box(tread,Vector3(1.003,h,0.135),STEEL)
+						details.box(tread+Y*h*0.5,Vector3(1.023,0.038,0.147),CONCRETE)
+						details.box(tread+Y*(h*0.5+0.02)+Z*0.048,Vector3(0.987,0.004,0.025),WORN)
+					for sign_x in [-1,1]:
+						details.beam(Vector3(sign_x*0.523,-0.012,0.002),
+							Vector3(sign_x*0.523,-Board.STEP,0.733),0.062,0.136,IRON)
 			details.frame()
 	deck.spawn(parent,road,"Raised quay")
 	details.spawn(parent,mat,"Street furniture")
 	var sea = G.new()
 	sea.box(-Y*1.445,Vector3(450,0.2,450),"336676")
 	sea.spawn(parent,water,"Harbour",false)
-	_skyline(parent,mat,state.stage)
-	var berth = preload("res://view/berth.gd").new()
+	_skyline(parent,mat,state)
+	var berth = Berth.new()
 	parent.add_child(berth)
-	berth.build(state.stage,mat)
+	berth.build(state,mat)
 
 func _stripe(g,p,tile,index):
 	var horizontal = index%2 == 1
@@ -119,19 +129,38 @@ func _cracks(g,p):
 		g.beam(a,b,rng.randf_range(0.011,0.027),0.008,"424547")
 		a = b
 
-func _skyline(parent,mat,stage):
+func _mains(g,side,cells):
+	var pipe_h = -0.71 if side%2 == 0 else -0.97
+	var count = Board.W if side%2 == 0 else Board.D
+	var start = -1
+	for i in range(count+1):
+		var along = (i-(count-1)*0.5)*Board.TILE
+		var open = i == count or Berth.shore_cell(cells,side,along).kind == "pool"
+		if not open:
+			if start < 0:
+				start = i
+			var bracket = Vector3(along,pipe_h,0)
+			g.pipe(bracket-X*0.068,bracket+X*0.073,0.318,0.318,RUST,12)
+			g.box(bracket+Vector3(0,-0.241,0.87),Vector3(0.174,0.127,1.692),IRON)
+			g.beam(bracket-Y*0.31,bracket+Vector3(0,-0.808,1.71),0.058,0.059,IRON)
+		elif start >= 0:
+			var first = Vector3((start-count*0.5)*Board.TILE+0.42,pipe_h,0)
+			var end = Vector3((i-count*0.5)*Board.TILE-0.42,pipe_h,0)
+			var bend = PackedVector3Array([first+Z*1.79,first+Z*0.42,
+				first+Vector3(0.135,0,0.135),first+X*0.422,
+				end-X*0.422,end+Vector3(-0.135,0,0.135),end+Z*0.42,end+Z*1.79])
+			g.tube(bend,0.277,STEEL,12)
+			start = -1
+
+func _skyline(parent,mat,state):
+	var stage = state.stage
 	var g = G.new()
 	for side in 4:
 		var yaw = side*PI*0.5
 		var a = Basis(Y,yaw)
 		var border = 14.35 if side%2 == 0 else 16.4
 		g.frame(a*Vector3(0,0,-border-1.7),yaw)
-		# A maintenance pipe along the outer wall.
-		var pipe_h = -0.66 if side%2 == 0 else -0.97
-		g.pipe(Vector3(-14,pipe_h,0),Vector3(14,pipe_h,0),0.31,0.31,STEEL,14)
-		for j in range(-14,15,2):
-			g.pipe(Vector3(j-0.08,pipe_h,0),Vector3(j+0.08,pipe_h,0),0.358,0.358,RUST,10)
-			g.box(Vector3(j,-1.1,0.86),Vector3(0.157,0.155,1.8),IRON)
+		_mains(g,side,state.cells)
 		for j in range(-5,6):
 			var w = rng.randf_range(6.0,10.5)
 			var height = rng.randf_range(8.0,24.0)

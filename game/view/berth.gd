@@ -2,6 +2,7 @@ extends Node3D
 
 # Working waterfront beyond the playable quay. Its moving pieces never enter
 # the navigation grid and cannot be mistaken for shelter within the district.
+const Board = preload("res://core/board.gd")
 const G = preload("res://view/geometry.gd")
 const X = Vector3.RIGHT
 const Y = Vector3.UP
@@ -21,18 +22,30 @@ const WATER = -1.345
 var floating = []
 var elapsed = 0.0
 
-func build(stage, material):
+# X runs along the edge of the rotated dock. Sample the physical tile at
+# this position so canals remain open and raised bays have longer ladders.
+static func shore_cell(cells, side, x):
+	var count = Board.W if side%2 == 0 else Board.D
+	var i = clampi(floori(x/Board.TILE + count*0.5),0,count-1)
+	match side:
+		0: return cells[Board.at(i,0)]
+		1: return cells[Board.at(0,Board.D-1-i)]
+		2: return cells[Board.at(Board.W-1-i,Board.D-1)]
+		_: return cells[Board.at(Board.W-1,i)]
+
+func build(state, material):
+	var stage = state.stage
 	var shore = G.new()
 	for side in range(4):
 		var angle = side*PI*0.5
 		var distance = 14.35 if side%2==0 else 16.4
 		var a = Basis(Y,angle)
 		shore.frame(a*Vector3(0,0,-distance),angle)
-		_quay(shore,side,stage)
+		_quay(shore,side,state)
 		var offset = -5.8+float((stage+side*2)%4)*3.25
 		if (side+stage)%3 != 1:
 			shore.frame(a*Vector3(offset,-0.57,-distance-2.72),angle)
-			_float_walk(shore,stage+side)
+			_float_walk(shore,stage+side,side,state.cells,offset)
 		for j in [-1,1]:
 			var pos = a*Vector3(12.6*j,WATER,-distance-3.4)
 			_buoy(pos,material,(side+j+1)%3)
@@ -56,28 +69,33 @@ func build(stage, material):
 	_service_dock(rack,stage+1)
 	rack.spawn(self,material,"Pier works")
 
-func _quay(g,side,stage):
+func _quay(g,side,state):
+	var stage = state.stage
 	for j in range(-12,13,4):
-		var post = Vector3(j,-0.04,-0.14)
+		var cell = shore_cell(state.cells,side,j)
+		if cell.kind == "pool":
+			continue
+		var h = cell.level*Board.STEP
+		var post = Vector3(j,h-0.04,-0.14)
 		g.box(post+Y*0.01,Vector3(0.65,0.18,0.38),IRON)
 		for dx in [-0.16,0.16]:
 			var p = post + X*dx
 			g.pipe(p,p+Y*0.27,0.102,0.127,STEEL)
 			g.pipe(p+Y*0.25,p+Y*0.31,0.139,0.139,AMBER)
-		g.box(post-Y*0.79,Vector3(0.9,1.43,0.204),TIRE)
+		g.box(post-Y*(0.79+h*0.5),Vector3(0.9,1.43+h,0.204),TIRE)
 		for k in [-1,1]:
-			g.box(post+Vector3(k*0.33,-0.7,-0.122),Vector3(0.064,1.32,0.065),STEEL)
-		if (j+side*4+stage*4)%8==0:
-			var center = post+Vector3(1.04,-0.74,-0.19)
+			g.box(post+Vector3(k*0.33,-0.7-h*0.5,-0.122),Vector3(0.064,1.32+h,0.065),STEEL)
+		if (j+side*4+stage*4)%8==0 and shore_cell(state.cells,side,j+1.04).level==cell.level and shore_cell(state.cells,side,j+1.04).kind!="pool":
+			var center = post+Vector3(1.04,-0.74-h*0.69,-0.19)
 			g.hoop(center,X*0.36,Y*0.36,0.124,TIRE,16)
 			g.hoop(center-Z*0.119,X*0.35,Y*0.35,0.021,IRON,16,5)
 			g.cable(center+Y*0.39,post+Vector3(0.85,0.13,-0.325),post+Vector3(0.21,0.22,0.0),0.028,CORD)
-		if (j+stage*4)%8==0:
+		if (j+stage*4)%8==0 and shore_cell(state.cells,side,j-0.97).level==cell.level and shore_cell(state.cells,side,j-0.97).kind!="pool":
 			# Side ladder, narrow enough to keep the path on the tile clear.
 			for dx in [-0.274,0.274]:
 				var p = post+X*(dx-0.97)-Z*0.13
-				g.tube(PackedVector3Array([p-Y*1.77,p+Y*0.123,p+Y*0.24+Z*0.086,p+Y*0.24+Z*0.24,p+Z*0.32]),0.038,AMBER)
-			for k in 6:
+				g.tube(PackedVector3Array([p-Y*(1.77+h),p+Y*0.123,p+Y*0.24+Z*0.086,p+Y*0.24+Z*0.24,p+Z*0.32]),0.038,AMBER)
+			for k in ceili((1.78+h)/0.31):
 				g.box(post+Vector3(-0.97,-k*0.31,-0.128),Vector3(0.55,0.063,0.077),STEEL)
 	for j in [-9,9]:
 		var p = Vector3(j,-0.86,-0.99)
@@ -88,7 +106,7 @@ func _quay(g,side,stage):
 		g.box(p+Y*0.46,Vector3(0.401,0.048,0.039),SAFETY)
 		g.box(p+Y*0.46,Vector3(0.039,0.048,0.401),SAFETY)
 
-func _float_walk(g,seed_index):
+func _float_walk(g,seed_index,bank,cells,offset):
 	g.box(Vector3(0,-0.26,0),Vector3(9.21,0.49,1.66),IRON)
 	for j in 32:
 		var p = Vector3(-4.43+j*0.286,0.027,0)
@@ -105,7 +123,13 @@ func _float_walk(g,seed_index):
 		var moor = Vector3(side*4.29,-1.37,-0.66)
 		g.pipe(moor,moor+Y*2,0.14,0.129,TEAK,9)
 		g.pipe(moor+Y*1.79,moor+Y*2.025,0.143,0.146,PALE,9)
-		g.cable(moor+Y*1.72,Vector3(side*4.58,1.07,0.52),Vector3(side*4.21,0.64,2.45),0.031,CORD)
+		var anchor = shore_cell(cells,bank,offset+side*4.21)
+		if anchor.kind != "pool":
+			var tie = Vector3(side*4.21,0.635+anchor.level*Board.STEP,2.64)
+			g.box(tie,Vector3(0.207,0.137,0.291),IRON)
+			g.cable(moor+Y*1.72,Vector3(side*4.58,0.21+anchor.level*0.44,0.52),tie+Y*0.03,0.036,CORD)
+		else:
+			g.cable(moor+Y*1.72,Vector3(side*4.58,0.193,0.41),Vector3(side*4.0,0.09,0.55),0.034,CORD)
 	for j in 4:
 		var p = Vector3(2.84,0.1+j*0.039,0.03)
 		g.hoop(p,X*(0.373-0.02*j),Z*0.316,0.026,CORD,18,6)

@@ -379,7 +379,7 @@ func _modal():
 	_rect(0,0,screen_w,screen_h,Color("03090ed9"))
 	var wide = app.modal == "guide"
 	var w = 1140 if wide else 704
-	var h = 738 if wide else (530 if app.modal in ["settings","pause","new"] else 340)
+	var h = 738 if wide else (606 if app.modal=="settings" else (530 if app.modal in ["pause","new"] else 340))
 	var x = (screen_w-w)*0.5
 	var y = (screen_h-h)*0.5
 	_rect(x,y,w,h,INK)
@@ -421,10 +421,10 @@ func _modal():
 				_txt(["耐久と制限時間に余裕。初めての作戦向け。","通常の防衛網。地形を活かして攻略。","強化された警備機。熟練者向け。"][j],x+176,row+24,17,SOFT,w-237)
 		"settings":
 			var opt = app.prefs
-			var labels = ["音量　%d%%" % roundi(opt.volume*100),"環境音楽","演出速度","影の描画","全画面"]
-			var keys = ["volume","score","speed","shadows","window"]
-			var values = ["調整","オン" if opt.score else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.shadows else "オフ","切り替え"]
-			for j in 5:
+			var labels = ["音量　%d%%" % roundi(opt.volume*100),"環境音楽","演出速度","影の描画","雨と海霧","全画面"]
+			var keys = ["volume","score","speed","shadows","weather","window"]
+			var values = ["調整","オン" if opt.score else "オフ",["標準","高速","即時"][opt.speed],"オン" if opt.shadows else "オフ","オン" if opt.weather else "オフ","切り替え"]
+			for j in keys.size():
 				var yy = y+118+j*70
 				_txt(labels[j],x+42,yy+10,20)
 				if j == 0:
@@ -432,7 +432,7 @@ func _modal():
 					_button("vol_up","＋",x+552,yy,112,48)
 				else:
 					_button(keys[j],values[j],x+425,yy,239,48)
-			_txt("表示モード　F11　　／　　設定は自動保存",x+42,y+474,15,DIM)
+			_txt("表示モード　F11　　／　　設定は自動保存",x+42,y+h-56,15,DIM)
 		"pause":
 			for j in 4:
 				var item = [["close","作戦に戻る"],["settings","設定"],["repeat","この任務をやり直す"],["leave","保存してタイトルへ"]][j]

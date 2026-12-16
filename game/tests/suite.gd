@@ -14,6 +14,7 @@ func _initialize():
 	roles()
 	results()
 	preload("res://tests/rig_test.gd").run(self)
+	preload("res://tests/weather_test.gd").run(self)
 	preload("res://tests/sight.gd").run(self)
 	preload("res://tests/progress.gd").run(self)
 	finish()

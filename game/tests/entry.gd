@@ -84,6 +84,12 @@ func run(controller,args):
 		return
 	var original_dock = app.world.docks.get_instance_id()
 	await _shot("01-title")
+	await _button("settings")
+	await _button("weather")
+	_check(not app.world.atmosphere.visible,"disable rain and mist")
+	await _button("weather")
+	_check(app.prefs.weather and app.world.atmosphere.visible,"restore weather")
+	await _button("close")
 	await _button("new")
 	await _button("difficulty_1")
 	if not _check(app.page=="base","new campaign"):

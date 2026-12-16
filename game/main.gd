@@ -39,7 +39,7 @@ var float_color = Color.WHITE
 var rewards = []
 var dragging = false
 var view_backup = {}
-var prefs = {"volume":0.7,"score":true,"shadows":true,"speed":0}
+var prefs = {"volume":0.7,"score":true,"shadows":true,"weather":true,"speed":0}
 var testing = false
 var closing = false
 
@@ -102,6 +102,7 @@ func _store_prefs():
 	audio.set_mix(prefs.volume,prefs.score)
 	if world:
 		world.sun.shadow_enabled = prefs.shadows
+		world.atmosphere.visible = prefs.weather
 	if testing:
 		return
 	var config = ConfigFile.new()
@@ -133,6 +134,7 @@ func _build_world(model):
 	if previous:
 		previous.queue_free()
 	world.sun.shadow_enabled = prefs.shadows
+	world.atmosphere.visible = prefs.weather
 	fx = Effects.new()
 	world.add_child(fx)
 
@@ -237,13 +239,14 @@ func choose(key):
 	if key in ["guide","settings","pause","new","quit","leave","repeat"]:
 		modal = key
 		return
-	if key in ["score","vol_down","vol_up","speed","shadows","window"]:
+	if key in ["score","vol_down","vol_up","speed","shadows","weather","window"]:
 		match key:
 			"score": prefs.score = not prefs.score
 			"vol_down": prefs.volume = maxf(0.0,prefs.volume-0.1)
 			"vol_up": prefs.volume = minf(1.0,prefs.volume+0.1)
 			"speed": prefs.speed = (prefs.speed+1)%3
 			"shadows": prefs.shadows = not prefs.shadows
+			"weather": prefs.weather = not prefs.weather
 			"window":
 				var current = DisplayServer.window_get_mode()
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if current == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
