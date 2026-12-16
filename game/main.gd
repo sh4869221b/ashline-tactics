@@ -880,7 +880,7 @@ func _input(event):
 		_inspect(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		_key(event.keycode)
+		_key(KEY_ENTER if event.keycode == KEY_KP_ENTER else event.keycode)
 	elif event is InputEventMouseMotion:
 		ui.mouse = event.position
 		if rotating_suit and modal=="growth":
