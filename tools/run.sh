@@ -1,7 +1,8 @@
 #!/bin/sh
 # Keep save files in the per-user data directory even from a read-only install.
 set -eu
-cd "$(dirname "$0")"
+launcher="$(readlink -f -- "$0")"
+cd "$(dirname -- "$launcher")"
 for arg in "$@"; do
     case "$arg" in
         --display-driver|--headless) exec ./ashline.x86_64 "$@" ;;
