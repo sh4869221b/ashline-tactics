@@ -308,7 +308,78 @@ func run(controller,args):
 		await _drill()
 	if press and not failed:
 		await _survey()
+	if renders and not failed:
+		await _controller()
 	_finish()
+
+func _pad_press(button):
+	for pressed in [true,false]:
+		var event = InputEventJoypadButton.new()
+		event.device = 0
+		event.button_index = button
+		event.pressed = pressed
+		app.get_viewport().push_input(event,true)
+
+func _pad_pick(key):
+	await _frame()
+	var options = app.pad.current_options(app)
+	for i in options.size():
+		if options[app.pad.focus_index(app,options)][0]==key:
+			_pad_press(JOY_BUTTON_A)
+			return true
+		_pad_press(JOY_BUTTON_DPAD_DOWN)
+	return _check(false,"controller can reach "+key)
+
+func _controller():
+	app.profile_root += "-controller"
+	app.prefs.profile = 0
+	app.archive = app._book(0)
+	app._title()
+	if not await _pad_pick("new"):
+		return
+	if not await _pad_pick("difficulty_1"):
+		return
+	_check(app.page=="base","controller creates campaign")
+	if not await _pad_pick("deploy"):
+		return
+	_check(app.page=="battle","controller deploys squad")
+	if app.page!="battle":
+		return
+	_pad_press(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(app.active==1,"controller changes squad member")
+	var start = app.battle.s.units[app.active].pos
+	var tile = -1
+	for button in app.pad.DIRECTIONS:
+		var p = Board.point(start)+app.pad.DIRECTIONS[button]
+		var k = Board.at(p.x,p.y)
+		if k>=0 and app.battle.forecast(app.active,"move",k).legal:
+			_pad_press(button)
+			tile = k
+			break
+	if not _check(tile>=0 and app.pad.cursor==tile,"controller selects legal grid tile"):
+		return
+	_pad_press(JOY_BUTTON_A)
+	_check(app.target==tile and app.battle.s.units[1].pos==start,"controller previews before confirming")
+	_pad_press(JOY_BUTTON_A)
+	while app.busy:
+		await _frame()
+	_check(app.battle.s.units[1].pos==tile,"controller confirms move")
+	_pad_press(JOY_BUTTON_RIGHT_STICK)
+	_check(app.modal=="end","controller opens end-turn confirmation")
+	_pad_press(JOY_BUTTON_B)
+	_check(app.modal=="" and app.battle.s.round==1,"controller cancels end turn")
+	_pad_press(JOY_BUTTON_START)
+	if not await _pad_pick("leave"):
+		return
+	if not await _pad_pick("confirm"):
+		return
+	_check(app.page=="title","controller saves and returns to title")
+	if not await _pad_pick("resume"):
+		return
+	_check(app.page=="battle" and app.battle.s.units[1].pos==tile,"controller resumes saved position")
+	if not failed:
+		print("ASHLINE_CONTROLLER_OK")
+
 
 func _follow_enemy():
 	var control = app.Mission.new().restore(app.battle.s.duplicate(true))
