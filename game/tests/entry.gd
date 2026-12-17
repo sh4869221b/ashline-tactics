@@ -42,7 +42,7 @@ func _render_check(tag):
 	if app.modal=="growth":
 		_studio_test()
 	var version = str(ProjectSettings.get_setting("application/config/version",""))
-	if version=="1.0.0" and OS.get_environment("ASHLINE_PRESS_SHOTS")=="1" and tag in ["40-cover","41-open"]:
+	if version in ["0.2.0","1.0.0"] and OS.get_environment("ASHLINE_PRESS_SHOTS")=="1" and tag in ["01-title","02-operations","03-district","04-breach","05-aftermath","12-waterfront","38-growth","40-cover","41-open"]:
 		_check(img.save_png(folder.path_join(tag+".png"))==OK,tag+" png")
 	print("FRAME_OK ",tag," ",img.get_size())
 
