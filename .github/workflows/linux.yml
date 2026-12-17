@@ -86,3 +86,99 @@ jobs:
             out/*.log
           if-no-files-found: warn
           retention-days: 2
+
+  publish-020:
+    name: Publish the verified v0.2.0 package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-0.2.0]')
+    needs: [linux, wayland]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ASHLINE-linux-x86_64
+          path: dist
+      - name: Upload as draft, verify bytes and make public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
+          grep -Fxq 'config/version="0.2.0"' game/project.godot
+          tag=v0.2.0
+          source=ASHLINE-linux-x86_64.tar.gz
+          asset=ASHLINE-0.2.0-linux-x86_64.tar.gz
+          mkdir -p upload draft-check public-check
+          (cd dist && sha256sum -c "$source.sha256")
+          cp "dist/$source" "upload/$asset"
+          (cd upload && sha256sum "$asset" > "$asset.sha256")
+          expected="$(cut -d ' ' -f1 "dist/$source.sha256")"
+          [[ "$expected" == "$(cut -d ' ' -f1 "upload/$asset.sha256")" ]]
+          recorded="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)"
+          if [[ -z "$recorded" ]]; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --prerelease --title "ASHLINE（灰潮線）v0.2.0" --notes-file docs/releases/v0.2.0.md
+          fi
+          is_draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+          if [[ "$is_draft" == true ]]; then
+            for file in "$asset" "$asset.sha256"; do
+              if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
+                gh release upload "$tag" "upload/$file"
+              fi
+            done
+          fi
+          gh release download "$tag" --pattern "$asset*" --dir draft-check
+          cmp "upload/$asset" "draft-check/$asset"
+          cmp "upload/$asset.sha256" "draft-check/$asset.sha256"
+          if [[ "$is_draft" == true ]]; then
+            gh release edit "$tag" --draft=false
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
+          public="https://github.com/$GH_REPO/releases/download/$tag"
+          for file in "$asset" "$asset.sha256"; do
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors "$public/$file" -o "public-check/$file"
+            cmp "upload/$file" "public-check/$file"
+          done
+          (cd public-check && sha256sum -c "$asset.sha256")
+          gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets
+
+  pv-footage-020:
+    name: Record unedited v0.2.0 gameplay for the PV
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-0.2.0]')
+    needs: [linux, wayland]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ASHLINE-linux-x86_64
+          path: dist
+      - name: Record the packaged executable on disposable X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ffmpeg
+          xvfb-run -a -s "-screen 0 1600x900x24" bash tools/record_pv.sh
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ASHLINE-v0.2.0-raw-PV-footage
+          path: |
+            out/pv/
+            out/screens/
+          if-no-files-found: error
+          retention-days: 7
