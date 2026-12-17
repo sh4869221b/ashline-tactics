@@ -3,20 +3,31 @@
 set -eu
 launcher="$(readlink -f -- "$0")"
 cd "$(dirname -- "$launcher")"
-display_override=0
+display_override=""
+want_display_value=0
 headless=0
 for arg in "$@"; do
+    if [ "$want_display_value" = 1 ]; then
+        display_override="$arg"
+        want_display_value=0
+        continue
+    fi
     case "$arg" in
         --) break ;;
-        --display-driver) display_override=1 ;;
+        --display-driver) want_display_value=1 ;;
         --headless) headless=1 ;;
     esac
 done
 if [ "$headless" = 0 ]; then
-    if [ "$display_override" = 0 ] && [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${ASHLINE_X11:-0}" != 1 ]; then
+    if [ -z "$display_override" ] && [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${ASHLINE_X11:-0}" != 1 ]; then
+        display_override=wayland
         set -- --display-driver wayland "$@"
     fi
-    case "${ASHLINE_RENDERER:-auto}:${ASHLINE_FSR2:-off}" in
+    renderer="${ASHLINE_RENDERER:-auto}"
+    if [ "$renderer" = auto ] && [ "${ASHLINE_HDR:-0}" = 1 ] && [ "$display_override" = wayland ]; then
+        renderer=vulkan
+    fi
+    case "$renderer:${ASHLINE_FSR2:-off}" in
         vulkan:*|auto:quality|auto:balanced|auto:performance)
             set -- --rendering-method forward_plus --rendering-driver vulkan "$@" ;;
         compatibility:*)

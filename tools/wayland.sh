@@ -33,3 +33,7 @@ if [[ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
     exit 1
 fi
 bash tools/capture.sh
+
+if [[ "${ASHLINE_CHECK_FSR:-0}" == 1 ]]; then
+    bash tools/check_fsr.sh
+fi

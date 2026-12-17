@@ -25,3 +25,13 @@ check auto off "gl_compatibility opengl3 $driver 0 1"
 check compatibility quality "gl_compatibility opengl3 $driver 0 1"
 check vulkan off "forward_plus vulkan $driver 0 1"
 check auto quality "forward_plus vulkan $driver 2 (0\.66|0\.67)"
+
+if [ "$driver" = wayland ]; then
+    ASHLINE_HDR=1 check auto off "forward_plus vulkan wayland 0 1"
+    grep -E '^ASHLINE_HDR_STATUS (requested true|fallback false) 1(\.0)?$' out/fsr-wayland-auto-off.log
+    ASHLINE_HDR=1 check auto quality "forward_plus vulkan wayland 2 (0\.66|0\.67)"
+    grep -E '^ASHLINE_HDR_STATUS (requested true|fallback false) 1(\.0)?$' out/fsr-wayland-auto-quality.log
+else
+    ASHLINE_HDR=1 check auto off "gl_compatibility opengl3 x11 0 1"
+    grep -E '^ASHLINE_HDR_STATUS blocked false 1(\.0)?$' out/fsr-x11-auto-off.log
+fi
