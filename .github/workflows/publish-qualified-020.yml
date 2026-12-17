@@ -1,0 +1,82 @@
+name: Publish exact qualified ASHLINE v0.2.0
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'sh4869221b/ashline-tactics' && github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[ship-qualified-0.2.0]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_REPO: sh4869221b/ashline-tactics
+      RC_SHA: 56b02f019f2582da46e16ef271ffa446c5f0bc1f
+      RC_RUN: '49939276456'
+      RC_ARTIFACT: '17063333341'
+      RC_SHA256: 71af0db4b34bbf0714aaaa082e5cc349d4dfc47029f67e567c4f582236adbbb9
+      RC_ZIP_SHA256: 03f5cd14ddb64be6359123ea3d0450d9e12184510b3b67f9cad22c320ad67a46
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ env.RC_SHA }}
+          persist-credentials: false
+      - name: Read and verify the exact immutable artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RC_SHA"
+          grep -Fxq 'config/version="0.2.0"' game/project.godot
+          echo "Verify source checks and artifact identity"
+          gh run view "$RC_RUN" --repo "$GH_REPO" --json headSha,jobs |
+            jq -e --arg sha "$RC_SHA" '.headSha==$sha and any(.jobs[]; .name=="linux" and .conclusion=="success") and any(.jobs[]; .name=="Verify the same tarball on native Wayland" and .conclusion=="success")' >/dev/null
+          gh api "repos/$GH_REPO/actions/artifacts/$RC_ARTIFACT" |
+            jq -e --arg sha "$RC_SHA" --arg run "$RC_RUN" '.name=="ASHLINE-linux-x86_64" and .expired==false and .workflow_run.head_sha==$sha and (.workflow_run.id|tostring)==$run' >/dev/null
+          gh api "repos/$GH_REPO/actions/artifacts/$RC_ARTIFACT/zip" > candidate.zip
+          printf '%s  candidate.zip\n' "$RC_ZIP_SHA256" | sha256sum -c -
+          mkdir -p upload
+          asset=ASHLINE-0.2.0-linux-x86_64.tar.gz
+          unzip -p candidate.zip ASHLINE-linux-x86_64.tar.gz > "upload/$asset"
+          printf '%s  %s\n' "$RC_SHA256" "$asset" > "upload/$asset.sha256"
+          (cd upload && sha256sum -c "$asset.sha256")
+      - name: Publish the existing checked package at its original commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.2.0
+          asset=ASHLINE-0.2.0-linux-x86_64.tar.gz
+          echo "Check for an existing v0.2.0 tag or release"
+          existing="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$tag")"
+          if [[ -n "$existing" && "${existing%%$'\t'*}" != "$RC_SHA" ]]; then
+            echo "::error::Existing v0.2.0 tag is not the qualified commit"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GH_REPO" --json isDraft > existing-release.json; then
+            echo "::error::A v0.2.0 release already exists; refusing to overwrite it"
+            exit 1
+          fi
+          echo "Create draft via the canonical release command"
+          gh release create "$tag" --repo "$GH_REPO" --draft --target "$RC_SHA" --prerelease \
+            --title "ASHLINE（灰潮線）v0.2.0" --notes-file docs/releases/v0.2.0.md \
+            "upload/$asset" "upload/$asset.sha256"
+          gh release view "$tag" --repo "$GH_REPO" --json targetCommitish,isDraft |
+            jq -e --arg sha "$RC_SHA" '.isDraft and .targetCommitish==$sha' >/dev/null
+          gh release download "$tag" --repo "$GH_REPO" --pattern "$asset*" --dir draft-check
+          cmp "upload/$asset" "draft-check/$asset"
+          cmp "upload/$asset.sha256" "draft-check/$asset.sha256"
+          gh release edit "$tag" --repo "$GH_REPO" --draft=false
+          actual="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$tag")"
+          test "${actual%%$'\t'*}" = "$RC_SHA"
+          test "$(gh release view "$tag" --repo "$GH_REPO" --json isDraft --jq .isDraft)" = false
+          mkdir -p public-check
+          for file in "$asset" "$asset.sha256"; do
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+              "https://github.com/$GH_REPO/releases/download/$tag/$file" -o "public-check/$file"
+            cmp "upload/$file" "public-check/$file"
+          done
+          (cd public-check && sha256sum -c "$asset.sha256")
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
