@@ -122,3 +122,16 @@ tar -xzf ASHLINE-linux-x86_64.tar.gz
 ## ライセンス
 
 [MIT](LICENSE)。エンジンとフォントの出所および同梱する許諾表示は [THIRD_PARTY.md](THIRD_PARTY.md) に記載しています。
+
+### リリース手順（開発者向け）
+
+通常のプルリクエストと main の更新は検証だけを実行します。公開を明示的に承認した場合のみ、main の先頭コミットメッセージに `[publish-X.Y.Z]` を付けます。事前に `game/project.godot` のバージョンと `docs/releases/vX.Y.Z.md` を揃えてください。
+
+```bash
+RELEASE_MESSAGE='[publish-0.2.0] dry run' python3 tools/release_target.py
+python3 -m unittest discover -s tools -p test_release_target.py
+```
+
+上記はローカルの検証のみで公開しません。本番ワークフローは Linux と Wayland の検証が同じ実行内で成功した成果物だけを使用し、コミット、タグ、SHA-256、ドラフトからの再取得、および公開後の再取得内容を照合します。既存タグを付け替えたり既存成果物を上書きしたりしません。
+
+v0.2.0 の既存公開は別の一回限りの資格確認済み成果物から実施済みです。旧 `publish-qualified-020.yml` は役割を終えたため廃止し、公開済みリリースと履歴は保持します。
