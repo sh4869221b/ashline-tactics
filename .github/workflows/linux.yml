@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Verify release target validation without publishing
+        run: python3 -m unittest discover -s tools -p test_release_target.py
       - name: Verify toolchain, test and export from a clean checkout
         run: bash tools/build.sh
       - name: Run the packaged game on an X11 display
@@ -87,9 +89,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 2
 
-  publish-020:
-    name: Publish the verified v0.2.0 package
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-0.2.0]')
+  publish:
+    name: Publish the verified package
+    if: github.repository == 'sh4869221b/ashline-tactics' && github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-')
     needs: [linux, wayland]
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -100,6 +102,15 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Validate explicit release target
+        id: target
+        env:
+          RELEASE_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
+          version="$(python3 tools/release_target.py)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ASHLINE-linux-x86_64
@@ -108,26 +119,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.target.outputs.version }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
-          grep -Fxq 'config/version="0.2.0"' game/project.godot
-          tag=v0.2.0
+          tag="v$VERSION"
           source=ASHLINE-linux-x86_64.tar.gz
-          asset=ASHLINE-0.2.0-linux-x86_64.tar.gz
+          asset="ASHLINE-$VERSION-linux-x86_64.tar.gz"
           mkdir -p upload draft-check public-check
           (cd dist && sha256sum -c "$source.sha256")
           cp "dist/$source" "upload/$asset"
           (cd upload && sha256sum "$asset" > "$asset.sha256")
           expected="$(cut -d ' ' -f1 "dist/$source.sha256")"
           [[ "$expected" == "$(cut -d ' ' -f1 "upload/$asset.sha256")" ]]
-          recorded="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)"
+          recorded="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$tag")"
+          if [[ -n "$recorded" && "${recorded%%$'\t'*}" != "$GITHUB_SHA" ]]; then
+            echo "::error::Existing tag points to a different commit; refusing to overwrite"
+            exit 1
+          fi
           if [[ -z "$recorded" ]]; then
             gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
           fi
           [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]]
           if ! gh release view "$tag" > /dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --prerelease --title "ASHLINE（灰潮線）v0.2.0" --notes-file docs/releases/v0.2.0.md
+            gh release create "$tag" --verify-tag --draft --prerelease --title "ASHLINE（灰潮線）$tag" --notes-file "docs/releases/$tag.md"
           fi
           is_draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
           if [[ "$is_draft" == true ]]; then
@@ -152,9 +167,9 @@ jobs:
           (cd public-check && sha256sum -c "$asset.sha256")
           gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets
 
-  pv-footage-020:
-    name: Record unedited v0.2.0 gameplay for the PV
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-0.2.0]')
+  pv-footage:
+    name: Record unedited versioned gameplay for the PV
+    if: github.repository == 'sh4869221b/ashline-tactics' && github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[publish-')
     needs: [linux, wayland]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -165,6 +180,15 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Validate explicit release target
+        id: target
+        env:
+          RELEASE_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
+          version="$(python3 tools/release_target.py)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ASHLINE-linux-x86_64
@@ -176,7 +200,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x900x24" bash tools/record_pv.sh
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: ASHLINE-v0.2.0-raw-PV-footage
+          name: ASHLINE-v${{ steps.target.outputs.version }}-raw-PV-footage
           path: |
             out/pv/
             out/screens/

@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 mkdir -p out/pv
 export LIBGL_ALWAYS_SOFTWARE=1 ASHLINE_X11=1 ASHLINE_PRESS_SHOTS=1
 export ASHLINE_EXPECT_DISPLAY=x11 ASHLINE_SIZE=1600x900
-out=out/pv/ashline-v0.2.0-unedited.mp4
+version="$(python3 tools/release_target.py --project-version)"
+out="out/pv/ashline-v$version-unedited.mp4"
 ffmpeg -hide_banner -loglevel warning -y -f x11grab -framerate 24 -draw_mouse 0 \
     -video_size 1600x900 -i "$DISPLAY" -an -c:v libx264 -preset ultrafast -crf 21 \
     -pix_fmt yuv420p -movflags +faststart "$out" >out/pv/ffmpeg.log 2>&1 &
